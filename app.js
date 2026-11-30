@@ -17,7 +17,7 @@
   const bindings = [
     {
       KeyA: "left", KeyD: "right", KeyW: "up", KeyS: "down",
-      KeyJ: "attack", KeyK: "dash", KeyU: "skill", KeyI: "guard", Space: "super"
+      KeyJ: "attack", KeyK: "dash", KeyU: "skill", KeyI: "guard", Space: "super", KeyX: "super"
     },
     {
       ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
@@ -26,7 +26,7 @@
     }
   ];
   const keyGuide = [
-    ["1P", ["A / D", "W / S", "J", "K", "U", "I", "空格"]],
+    ["1P", ["A / D", "W / S", "J", "K", "U", "I", "空格 / X"]],
     ["2P 小键盘", ["← / →", "↑ / ↓", "1", "2", "4", "0", "5"]],
     ["2P 无小键盘", ["← / →", "↑ / ↓", "N", "M", ",", "右 Shift", "."]]
   ];
@@ -233,8 +233,13 @@
       const superMeter = setGauge("super-" + side, player.meter, 100);
       const charged = player.meter >= 100;
       superMeter.classList.toggle("ready", charged);
-      const key = side === 0 ? "空格" : mode === "local" ? "小键盘 5 / ." : "";
-      setText(byId("super-label-" + side), charged ? "大招就绪" + (key ? " · " + key : "") : "大招 " + Math.floor(player.meter) + "%");
+      const key = side === 0 ? "空格 / X" : mode === "local" ? "小键盘 5 / ." : "";
+      const buffered = player.buffer.has("super");
+      let text = "大招 " + Math.floor(player.meter) + "%";
+      if (player.action?.super) text = player.action.name;
+      else if (charged) text = buffered ? "大招输入已缓冲" : "大招就绪" + (key ? " · " + key : "");
+      else if (buffered && !player.status.summon) text = "大招未满 · " + Math.floor(player.meter) + "%";
+      setText(byId("super-label-" + side), text);
     }
   }
 
@@ -350,7 +355,7 @@
     const side = bindings[0][event.code] ? 0 : mode === "local" && bindings[1][event.code] ? 1 : -1;
     if (side < 0 || (down && (event.ctrlKey || event.metaKey || event.altKey))) return;
     if (!down && !keysDown.has(event.code)) return;
-    if (down && event.target instanceof HTMLElement && event.target.closest("button, input")) return;
+    if (down && event.code === "Space" && event.target instanceof HTMLElement && event.target.closest("button, input")) return;
     event.preventDefault();
     if (event.repeat || down === keysDown.has(event.code)) return;
     if (down) keysDown.add(event.code);

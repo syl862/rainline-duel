@@ -39,6 +39,42 @@ function until(match, type, move, limit = 240) {
   assert.fail("Missing combat event " + type + " " + (move || ""));
 }
 
+test("all four early-buffered ground strings confirm three hits from their opening reach", () => {
+  for (const id of Object.keys(fighters)) {
+    const m = pair(id, "edge", 490, 490 + moves[id + "1"].range - 1);
+    step(m, "attack");
+    step(m, "attack");
+    until(m, "action", id + "2", 60);
+    step(m, "attack");
+    until(m, "hit", id + "3", 85);
+    assert.equal(m.players[1].combo, 3, id);
+  }
+});
+
+test("every full grounded super can follow an early input during a confirmed normal", () => {
+  for (const id of Object.keys(fighters)) {
+    const m = pair(id, "edge");
+    const fighter = m.players[0];
+    fighter.meter = config.maxMeter;
+    step(m, "attack");
+    step(m, "super");
+    until(m, "super", id + "Super", 60);
+    assert.equal(fighter.action.id, id + "Super");
+    assert.equal(fighter.meter, 0);
+  }
+});
+
+test("every fighter can buffer its ground skill during the opening normal", () => {
+  for (const [id, skill] of [["prism", "pull"], ["shear", "diagonal"],
+    ["edge", "enhance"], ["pulse", "delayedPunch"]]) {
+    const m = pair(id, "edge");
+    step(m, "attack");
+    step(m, "skill");
+    until(m, "action", skill, 60);
+    assert.equal(m.players[0].action.id, skill);
+  }
+});
+
 test("timeout percentage ties replay a round; first to two wins completes the match", () => {
   const m = new Match(["prism", "pulse"]);
   m.players[0].hp = 95;
@@ -201,7 +237,8 @@ test("Prism super marks only an actual beam hit and does not recharge its caster
     const hits = advance(m, 210, "", guard).filter(event => event.type === "hit");
     assert.deepEqual(hits.map(event => event.damage), guard ? [] : [26, 18]);
     assert.equal(m.players[0].meter, 0);
-    assert(Math.abs(m.players[1].meter - (guard ? 0 : 44 / 195 * 80)) < 1e-7);
+    const expected = config.startingMeter + (guard ? 0 : 44 / m.players[1].maxHP * config.meterOnDamage);
+    assert(Math.abs(m.players[1].meter - expected) < 1e-7);
   }
 });
 

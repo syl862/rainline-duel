@@ -6,7 +6,8 @@
     step: 1 / 120, roundTime: 60, roundsToWin: 2, minX: 48, maxX: 1052,
     floor: 430, width: 1100, height: 530, maxEnergy: 100, maxMeter: 100,
     rechargeDelay: 0.6, rechargeRate: 20, lowEnergy: 25, exhaustTime: 0.9,
-    throwGrace: 0.16, inputBuffer: 0.14, chord: 0.08, gravity: 1550,
+    throwGrace: 0.16, inputBuffer: 0.14, actionBuffer: 0.24, superBuffer: 0.34, chord: 0.08, gravity: 1550,
+    startingMeter: 20, meterOnHit: 185, meterOnDamage: 90,
     flashOpen: 0.09, flashClose: 0.16, comboScales: [1, 0.84, 0.72, 0.62, 0.54, 0.47, 0.42],
     prismShieldCost: 18, prismShieldInterval: 2.5, prismBurstDelay: 0.45,
     drawBonus: Object.freeze({ damage: 1.19, range: 17, time: 0.86, minimumEchoRange: 53, mark: 2.1, echoDelay: 0.8 }),
@@ -26,37 +27,37 @@
   }
 
   const moves = {
-    prism1: move("映掌", 0.075, 0.085, 0.18, 9, 81),
-    prism2: move("折肘", 0.09, 0.085, 0.20, 11, 87),
-    prism3: move("赫", 0.125, 0.10, 0.29, 15, 94, { cost: 24, launch: 510, push: 23, stun: 0.59 }),
-    prismFront: move("滑掌", 0.13, 0.10, 0.27, 10, 85, { stride: 320 }),
-    prismLow: move("绊扫", 0.13, 0.10, 0.26, 11, 84, { level: "low", maxY: 25 }),
-    prismAir: move("坠掌", 0.095, 0.13, 0.19, 11, 88, { level: "overhead" }),
+    prism1: move("映掌", 0.067, 0.085, 0.145, 9, 81, { push: 6 }),
+    prism2: move("折肘", 0.08, 0.085, 0.165, 11, 94, { push: 8, stride: 65 }),
+    prism3: move("赫", 0.108, 0.10, 0.26, 15, 102, { cost: 24, launch: 510, push: 23, stun: 0.59 }),
+    prismFront: move("滑掌", 0.112, 0.10, 0.21, 10, 85, { stride: 285, push: 7 }),
+    prismLow: move("绊扫", 0.105, 0.10, 0.20, 11, 85, { level: "low", maxY: 25, push: 16 }),
+    prismAir: move("坠掌", 0.08, 0.13, 0.16, 11, 88, { level: "overhead" }),
     prismDash: move("瞬移", 0.05, 0.055, 0.125, 0, 0, { dash: "blink", distance: 150, cost: 16, dashCooldown: 0.55, invuln: [0.028, 0.118] }),
     pull: move("苍·牵引", 0.11, 0.10, 0.21, 8, 239, { cost: 18, cooldown: 0.8, pull: true, stun: 0.43, maxY: 124, push: 0 }),
     dive: move("苍·下砸", 0.075, 0.34, 0.21, 9, 94, { cost: 18, cooldown: 0.8, dive: true, level: "overhead", down: 0.46, stun: 0.47 }),
     prismSuper: move("虚式「茈」", 0.65, 0.04, 0.33, 26, 0, { super: true, projectile: "beam" }),
 
-    shear1: move("平掌", 0.09, 0.085, 0.18, 9, 84),
-    shear2: move("截肘", 0.10, 0.085, 0.21, 10, 87),
-    shear3: move("破弦斩", 0.13, 0.11, 0.34, 12, 96, { push: 84 }),
-    shearBranch: move("跨步掌", 0.13, 0.11, 0.23, 9, 93, { stride: 245, stun: 0.34 }),
-    shear4: move("绯击", 0.115, 0.105, 0.20, 12, 99, { glow: true, stun: 0.34 }),
-    shear5: move("裂锋", 0.135, 0.095, 0.32, 17, 98, { launch: 440, stun: 0.53, followup: true, push: 38 }),
-    shearFront: move("踏刃", 0.14, 0.105, 0.28, 10, 84, { stride: 290 }),
-    shearLow: move("扫弦", 0.14, 0.095, 0.26, 10, 83, { level: "low", maxY: 25 }),
-    shearAir: move("压弦", 0.105, 0.13, 0.24, 10, 87, { level: "overhead" }),
+    shear1: move("平掌", 0.078, 0.085, 0.15, 9, 84, { push: 7 }),
+    shear2: move("截肘", 0.088, 0.085, 0.17, 10, 97, { push: 7 }),
+    shear3: move("破弦斩", 0.113, 0.11, 0.29, 12, 108, { push: 70 }),
+    shearBranch: move("跨步掌", 0.11, 0.11, 0.19, 9, 95, { stride: 220, stun: 0.34, push: 7 }),
+    shear4: move("绯击", 0.098, 0.105, 0.17, 12, 106, { glow: true, stun: 0.34, push: 7 }),
+    shear5: move("裂锋", 0.118, 0.095, 0.27, 17, 115, { launch: 440, stun: 0.53, followup: true, push: 38 }),
+    shearFront: move("踏刃", 0.115, 0.105, 0.22, 10, 88, { stride: 270, push: 8 }),
+    shearLow: move("扫弦", 0.112, 0.095, 0.22, 10, 87, { level: "low", maxY: 25, push: 17 }),
+    shearAir: move("压弦", 0.09, 0.13, 0.19, 10, 92, { level: "overhead" }),
     shearDash: move("掠步", 0.025, 0.15, 0.13, 0, 0, { dash: "step", stride: 660, cost: 10, dashCooldown: 0.5 }),
     wave: move("横斩", 0.13, 0.025, 0.23, 12, 0, { cost: 14, cooldown: 0.63, projectile: "wave" }),
     diagonal: move("延迟斜斩", 0.13, 0.025, 0.25, 15, 0, { cost: 19, cooldown: 0.66, line: true, stun: 0.34 }),
     shearSuper: move("伏魔御厨子", 0.75, 0.04, 0.23, 0, 0, { super: true, status: "field", duration: 8 }),
 
-    edge1: move("横锋", 0.09, 0.105, 0.18, 10, 122),
-    edge2: move("回锋", 0.105, 0.095, 0.20, 11, 114),
-    edge3: move("挑锋", 0.115, 0.10, 0.21, 15, 90, { launch: 455, stun: 0.49, push: 18 }),
-    edgeFront: move("进身刺", 0.14, 0.11, 0.27, 13, 151, { stride: 220, push: 54 }),
-    edgeLow: move("扫锋", 0.14, 0.105, 0.32, 12, 113, { level: "low", maxY: 26, down: 0.44 }),
-    edgeAir: move("飞落刃", 0.095, 0.15, 0.20, 11, 115, { level: "overhead" }),
+    edge1: move("横锋", 0.078, 0.105, 0.145, 10, 122, { push: 6 }),
+    edge2: move("回锋", 0.09, 0.095, 0.165, 11, 130, { push: 8 }),
+    edge3: move("挑锋", 0.10, 0.10, 0.19, 15, 122, { launch: 455, stun: 0.49, push: 18, stride: 150 }),
+    edgeFront: move("进身刺", 0.119, 0.11, 0.23, 13, 151, { stride: 205, push: 32 }),
+    edgeLow: move("扫锋", 0.115, 0.105, 0.26, 12, 115, { level: "low", maxY: 26, down: 0.44 }),
+    edgeAir: move("飞落刃", 0.082, 0.15, 0.175, 11, 118, { level: "overhead" }),
     edgeDash: move("寻位步", 0.025, 0.15, 0.13, 0, 0, { dash: "step", stride: 615, cost: 10, dashCooldown: 0.52 }),
     drawFront: move("踏步出鞘", 0.17, 0.10, 0.30, 16, 133, { cost: 18, stride: 325, push: 66 }),
     drawBack: move("撤步出鞘", 0.17, 0.10, 0.28, 15, 153, { cost: 18, stride: -245, push: 35 }),
@@ -66,12 +67,12 @@
     summonSwipe: move("里香挥击", 0.45, 0.13, 0.18, 13, 184, { stun: 0.37, maxY: 104, super: true }),
     summonGrab: move("里香抓取", 0.31, 0.075, 0.19, 5, 101, { stun: 0.50, maxY: 8, grab: true, super: true }),
 
-    pulse1: move("点拳", 0.055, 0.077, 0.15, 8, 74),
-    pulse2: move("摆拳", 0.072, 0.08, 0.17, 10, 81),
-    pulse3: move("升拳", 0.095, 0.095, 0.20, 13, 82, { launch: 405, stun: 0.49, push: 16 }),
-    pulseFront: move("垫步冲拳", 0.115, 0.095, 0.29, 10, 78, { stride: 495 }),
-    pulseLow: move("贴地扫", 0.115, 0.095, 0.27, 11, 76, { level: "low", maxY: 25, down: 0.43 }),
-    pulseAir: move("下砸拳", 0.085, 0.135, 0.18, 11, 82, { level: "overhead", airDown: true }),
+    pulse1: move("点拳", 0.055, 0.077, 0.115, 8, 74, { push: 5 }),
+    pulse2: move("摆拳", 0.064, 0.08, 0.125, 10, 85, { push: 7, stride: 65 }),
+    pulse3: move("升拳", 0.082, 0.095, 0.17, 13, 96, { launch: 405, stun: 0.49, push: 16 }),
+    pulseFront: move("垫步冲拳", 0.103, 0.095, 0.225, 10, 80, { stride: 460, push: 7 }),
+    pulseLow: move("贴地扫", 0.097, 0.095, 0.215, 11, 80, { level: "low", maxY: 25, down: 0.43 }),
+    pulseAir: move("下砸拳", 0.073, 0.135, 0.15, 11, 87, { level: "overhead", airDown: true }),
     pulseDash: move("短闪", 0.025, 0.15, 0.13, 0, 0, { dash: "step", stride: 770, dashCooldown: 0.46, invuln: [0.065, 0.14] }),
     delayedPunch: move("逕庭拳", 0.095, 0.09, 0.23, 10, 87, { cost: 16, cooldown: 0.66, delayed: true, stun: 0.31 }),
     groundPunch: move("踏地重拳", 0.18, 0.105, 0.34, 15, 96, { cost: 20, cooldown: 0.72, down: 0.53, stun: 0.48 }),
@@ -88,7 +89,7 @@
   function player(id, index) {
     return {
       id, index, x: index ? 705 : 395, y: 0, vy: 0, vx: 0, facing: index ? -1 : 1,
-      hp: fighters[id].hp, maxHP: fighters[id].hp, energy: 100, meter: 0, pose: "idle",
+      hp: fighters[id].hp, maxHP: fighters[id].hp, energy: 100, meter: config.startingMeter, pose: "idle",
       action: null, stun: 0, blockstun: 0, knockdown: 0, rise: 0, landDown: 0,
       combo: 0, pulled: false, bounced: false, prismFinish: false, flashes: 0, grabbed: false,
       buffer: new Map(), wake: new Map(), previous: new Set(), lastContact: -1, markOwner: null,
@@ -241,7 +242,9 @@
       if (s.blackFlash && this.now - s.blackFlash.closes > 0.22) s.blackFlash = null;
       if (s.blackFlashResult && this.now >= p.flashResultUntil) s.blackFlashResult = "";
       for (const [key, buffered] of p.buffer) {
-        if (this.now - buffered.time > config.inputBuffer + epsilon) p.buffer.delete(key);
+        const limit = key === "super" ? config.superBuffer :
+          key === "attack" || key === "skill" ? config.actionBuffer : config.inputBuffer;
+        if (this.now - buffered.time > limit + epsilon) p.buffer.delete(key);
       }
     }
     control(p, opponent, input, flashing) {
@@ -291,7 +294,8 @@
       const cancel = (ids) => confirmed && ids.includes(chain);
       const consume = (...keys) => keys.forEach((key) => b.delete(key));
 
-      if (free && !air && superInput && p.meter >= 100 - epsilon && !this.activeSuper(p)) {
+      if (superInput && !air && (free || confirmed && !working.super) &&
+        p.meter >= config.maxMeter - epsilon && !this.activeSuper(p)) {
         consume("super");
         this.startAction(p, p.id + "Super");
         return;
@@ -307,9 +311,10 @@
       }
 
       if (skill) {
-        const canSkill = free || p.id === "prism" && cancel(["prism1", "prism2"]) ||
+        const canSkill = free || p.id === "prism" && cancel(["prism1", "prism2", "prismFront"]) ||
+          p.id === "shear" && cancel(["shear1", "shear2", "shearFront"]) ||
           p.id === "pulse" && cancel(["pulse1", "pulse2", "pulseFront"]) ||
-          p.id === "edge" && cancel(["edge1", "edge2"]);
+          p.id === "edge" && cancel(["edge1", "edge2", "edgeFront"]);
         if (canSkill) {
           let id;
           if (p.id === "prism") id = air ? "dive" : "pull";
@@ -357,19 +362,19 @@
         } else {
           switch (p.id) {
             case "prism":
-              if (cancel(["prism1"])) id = "prism2";
+              if (cancel(["prism1", "prismFront"])) id = "prism2";
               if (cancel(["prism2"])) id = "prism3";
               if (free && !id) id = forward ? "prismFront" : "prism1";
               break;
             case "shear":
-              if (cancel(["shear1"])) id = "shear2";
+              if (cancel(["shear1", "shearFront"])) id = "shear2";
               if (cancel(["shear2"])) id = forward ? "shearBranch" : "shear3";
               if (cancel(["shearBranch"])) id = "shear4";
               if (cancel(["shear4"])) id = "shear5";
               if (free && !id) id = forward ? "shearFront" : "shear1";
               break;
             case "edge":
-              if (cancel(["edge1"])) id = "edge2";
+              if (cancel(["edge1", "edgeFront"])) id = "edge2";
               if (cancel(["edge2"])) id = forward ? "edgeFront" : "edge3";
               if (free && !id) id = forward ? "edgeFront" : "edge1";
               break;
@@ -875,8 +880,8 @@
       const loss = Math.min(target.hp, Math.max(0, Math.round(amount * 10) / 10));
       target.hp = Math.max(0, target.hp - loss);
       target.lastDamage = loss;
-      if (!m.super && !sourceMeterLocked) source.meter = Math.min(100, source.meter + loss / target.maxHP * 150);
-      if (!targetMeterLocked) target.meter = Math.min(100, target.meter + loss / target.maxHP * 80);
+      if (!m.super && !sourceMeterLocked) source.meter = Math.min(config.maxMeter, source.meter + loss / target.maxHP * config.meterOnHit);
+      if (!targetMeterLocked) target.meter = Math.min(config.maxMeter, target.meter + loss / target.maxHP * config.meterOnDamage);
     }
 
     floorTarget(target, duration) {
