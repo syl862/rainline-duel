@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100c10">
+  <title>雨线交锋</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="combat.js" defer></script>
+  <script src="stage.js" defer></script>
+  <script src="cpu.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="masthead">
+      <button id="home-button" class="brand" type="button"><span class="brand-mark" aria-hidden="true">◈</span> 雨线交锋</button>
+      <div class="audio-controls" aria-label="音频设置">
+        <button id="music-toggle" class="chip" type="button" aria-pressed="false">音乐 · 关</button>
+        <button id="sound-toggle" class="chip" type="button" aria-pressed="true">音效 · 开</button>
+      </div>
+    </header>
+
+    <section id="arena" class="arena" aria-label="战斗舞台" tabindex="-1">
+      <canvas id="stage" width="1100" height="530" role="img" aria-label="雨夜高架站台和交战角色">雨夜高架站台和交战角色</canvas>
+      <div id="title-screen" class="title-screen">
+        <div>
+          <p class="kicker">RAINLINE DUEL</p>
+          <h1>雨线<span>交锋</span></h1>
+          <p class="title-copy">四位斗士在雨夜交手。先赢两回合即可拿下整场对决。</p>
+          <div class="actions">
+            <button id="cpu-mode" class="primary" type="button">挑战电脑</button>
+            <button id="local-mode" class="secondary" type="button">同键盘双人</button>
+          </div>
+        </div>
+      </div>
+
+      <section id="select-screen" class="select-screen" aria-labelledby="select-title" hidden>
+        <div class="select-top">
+          <div><p id="mode-label" class="kicker"></p><h2 id="select-title">选择斗士</h2></div>
+          <fieldset id="difficulty-controls" class="difficulty">
+            <legend>电脑难度</legend>
+            <label><input type="radio" name="difficulty" value="easy"> 简单</label>
+            <label><input type="radio" name="difficulty" value="normal" checked> 普通</label>
+          </fieldset>
+        </div>
+        <fieldset class="roster"><legend>玩家 1</legend><div id="player-one-roster" class="cards"></div></fieldset>
+        <fieldset class="roster"><legend id="opponent-label">对手</legend><div id="player-two-roster" class="cards"></div></fieldset>
+        <div class="actions select-actions">
+          <button id="start-match" class="primary" type="button">进入战斗</button>
+          <button id="selection-back" class="secondary" type="button">返回</button>
+        </div>
+      </section>
+
+      <section id="hud" class="hud" aria-label="战况" hidden></section>
+      <button id="pause-match" class="pause-button chip" type="button" hidden>暂停 Esc</button>
+      <section id="overlay" class="overlay" aria-labelledby="overlay-title" hidden>
+        <div class="dialog">
+          <p class="kicker" id="overlay-kicker"></p>
+          <h2 id="overlay-title"></h2>
+          <p id="overlay-copy"></p>
+          <div id="overlay-actions" class="actions"></div>
+        </div>
+      </section>
+    </section>
+
+    <section class="keyboard" aria-labelledby="keys-title">
+      <div class="keyboard-title"><h2 id="keys-title">键位</h2><p>Esc 暂停或继续</p></div>
+      <div id="key-guide" class="key-guide"></div>
+    </section>
+    <p id="announcement" class="sr-only" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
