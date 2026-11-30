@@ -1,0 +1,244 @@
+(() => {
+  'use strict';
+
+  // The face masks trace the four heads in the player's supplied lineup.
+  const costumes = {
+    prism: {
+      head: [180,164], mask: [[106,137],[124,121],[115,113],[134,106],[120,89],[158,94],[155,75],[197,94],[194,73],[216,91],[223,110],[232,84],[230,111],[241,111],[232,133],[231,152],[222,161],[216,183],[209,195],[176,181],[151,183],[143,156]],
+      cloth:'#292438', shade:'#181728', rim:'#9d91cf', skin:'#efd0b2', shoes:'#262237',
+      idle:[[0,-51],[1,-83],[27,-76],[-17,-51],[17,0],[-18,0]]
+    },
+    shear: {
+      head:[625,164], mask:[[548,133],[566,120],[555,115],[585,109],[574,98],[608,104],[592,90],[635,103],[635,92],[660,108],[665,131],[659,147],[664,164],[655,180],[645,199],[620,192],[611,177],[595,173],[588,153],[559,158],[575,145]],
+      cloth:'#eee6d9', shade:'#a09794', rim:'#ede5fa', skin:'#ebc6a8', shoes:'#342e38',
+      idle:[[0,-49],[0,-81],[29,-74],[-15,-37],[19,0],[-16,0]]
+    },
+    edge: {
+      head:[1086,261], mask:[[997,240],[1019,222],[1004,216],[1033,211],[1034,200],[1052,191],[1074,184],[1094,188],[1112,194],[1126,190],[1123,203],[1141,208],[1155,231],[1144,244],[1141,268],[1124,274],[1115,307],[1089,299],[1060,291],[1049,279],[1027,280],[1030,267],[1017,258],[1022,248]],
+      cloth:'#eee6d9', shade:'#a39da4', rim:'#cbbee4', skin:'#e9c3a8', shoes:'#252335',
+      idle:[[-3,-44],[9,-74],[27,-42],[-22,-43],[24,0],[-27,0]]
+    },
+    pulse: {
+      head:[1496,316], mask:[[1433,276],[1445,271],[1430,264],[1465,263],[1466,249],[1490,259],[1493,247],[1512,261],[1527,253],[1535,269],[1552,270],[1544,282],[1559,295],[1551,307],[1539,310],[1536,332],[1534,350],[1522,371],[1501,365],[1483,348],[1468,340],[1458,326],[1447,321],[1454,307],[1437,308],[1442,296],[1428,293]],
+      cloth:'#2a2337', shade:'#141625', rim:'#9a87b6', skin:'#ebbea2', shoes:'#c34455',
+      idle:[[-3,-40],[11,-66],[30,-58],[10,-54],[27,0],[-26,0]]
+    }
+  };
+
+  // Poses are hip, shoulder, lead wrist, rear wrist, lead foot, rear foot.
+  const punches = {
+    pulse1:'jab', pulse2:'cross', pulse3:'upper', pulseFront:'lunge', delayedPunch:'cross', groundPunch:'slam',
+    prism1:'palm', prism2:'elbow', prism3:'blast', prismFront:'palm', prismSuper:'cast', pull:'pull', dive:'slam',
+    shear1:'palm', shear2:'elbow', shear3:'slash', shearBranch:'lunge', shear4:'slash', shear5:'upper', shearFront:'palm',
+    wave:'low', diagonal:'slash', shearSuper:'cast', edgeSuper:'cast', pulseSuper:'cast', enhance:'cast',
+    edge1:'slash', edge2:'backswing', edge3:'upper', edgeFront:'thrust', edgeAir:'slam', edgeLow:'low',
+    drawFront:'draw', drawBack:'draw', echo:'thrust'
+  };
+  // Each gesture specifies the lead wrist at windup and extension, and the body/feet shift at extension.
+  const gestures = {
+    jab:[[5,-65],[48,-65],6,0], cross:[[-12,-57],[55,-67],9,2],
+    upper:[[12,-36],[34,-105],6,-5], lunge:[[-17,-49],[63,-65],12,6],
+    palm:[[8,-75],[45,-76],5,1], elbow:[[-5,-64],[32,-65],7,1],
+    blast:[[11,-62],[49,-76],5,0], cast:[[8,-70],[42,-80],4,0],
+    pull:[[38,-70],[19,-75],-4,0], slam:[[19,-98],[43,-24],12,12],
+    slash:[[-15,-93],[57,-58],8,3], backswing:[[33,-26],[56,-84],4,1],
+    thrust:[[-9,-58],[65,-63],10,3], draw:[[-19,-50],[56,-68],8,3],
+    low:[[1,-43],[51,-31],6,17], kick:[[11,-58],[17,-56],0,19]
+  };
+  const TAU=Math.PI*2;
+  const mix=(a,b,t)=>a+(b-a)*t;
+  const blend=(a,b,t)=>a.map((p,i)=>[mix(p[0],b[i][0],t),mix(p[1],b[i][1],t)]);
+  const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+  const at=(p,x,y)=>[p[0]+x,p[1]+y];
+  const cache=new WeakMap();
+
+  function shape(c,points,fill,outline) {
+    c.beginPath(); c.moveTo(...points[0]);
+    for(const point of points.slice(1)) c.lineTo(...point);
+    c.closePath(); c.fillStyle=fill; c.fill();
+    if(outline){c.strokeStyle=outline;c.lineWidth=1.1;c.stroke();}
+  }
+  function stroke(c,points,color,width) {
+    c.beginPath();c.moveTo(...points[0]);for(const p of points.slice(1))c.lineTo(...p);
+    c.strokeStyle=color;c.lineWidth=width;c.stroke();
+  }
+  function oval(c,p,rx,ry,color) {
+    c.beginPath();c.ellipse(...p,rx,ry,0,0,TAU);c.fillStyle=color;c.fill();
+  }
+  function makeHeads(image) {
+    return Object.fromEntries(Object.entries(costumes).map(([id,k])=>{
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=198;
+      const c=canvas.getContext('2d');
+      c.translate(99-k.head[0],99-k.head[1]);
+      c.beginPath();c.moveTo(...k.mask[0]);for(const p of k.mask.slice(1))c.lineTo(...p);
+      c.closePath();c.clip();c.drawImage(image,0,0);
+      return [id,canvas];
+    }));
+  }
+
+  function targetPose(f,s,t) {
+    const pose=f.pose||'idle', config=costumes[f.id];
+    const p=config.idle.map(point=>[...point]);
+    const step=s.travel/64*TAU;
+    const bob=pose==='walk'?Math.abs(Math.sin(step))*2:Math.sin(t*3.1)*1.5;
+    for(let i=0;i<4;i++)p[i][1]+=bob;
+    if(pose==='walk'){
+      const walkSign=s.velocity*(f.facing||1)<0?-1:1;
+      p[1][0]+=4*walkSign;
+      p[4]=[15+Math.cos(step)*18,-Math.max(0,Math.sin(step))*12];
+      p[5]=[-15-Math.cos(step)*18,-Math.max(0,-Math.sin(step))*12];
+      p[2][0]-=Math.cos(step)*6;p[3][0]+=Math.cos(step)*9;
+    }
+    if(pose==='jump'){
+      const rising=(f.vy||0)>0;
+      return [[-4,-43],[rising?1:12,-73],[23,rising?-86:-55],[-18,-51],[23,-17],[-19,-6]];
+    }
+    if(pose==='crouch'||pose==='guard'){
+      const low=pose==='crouch'||f.crouching;
+      return low?[[-8,-24],[4,-46],[28,-52],[17,-41],[28,0],[-23,0]]:
+        [[-8,-49],[-4,-76],[20,-83],[13,-65],[19,0],[-24,0]];
+    }
+    if(pose==='hit')return [[-11,-47],[-25,-73],[-20,-49],[-37,-60],[11,0],[-26,0]];
+    if(pose==='down'||pose==='ko')return [[0,-9],[-29,-12],[-44,-4],[-29,-5],[25,-3],[15,-3]];
+    if(pose==='rise')return [[-9,-19],[-15,-40],[14,-4],[-26,-15],[23,0],[-22,0]];
+    const a=f.action;
+    if(!a)return p;
+    if(a.dash)return blend(p,[[-7,-38],[a.facing===f.facing?30:-24,-59],[34,-44],[-29,-43],[35,0],[-38,0]],
+      .85*Math.sin(Math.PI*ease(a.age/(a.startup+a.active+a.recovery))));
+    const type=punches[a.id]||(a.level==='low'?'kick':a.level==='overhead'?'slam':'jab');
+    const [wind,extension,lean,drop]=gestures[type];
+    const windup=p.map(point=>[...point]), impact=p.map(point=>[...point]);
+    windup[0]=at(p[0],-4,drop*.6);windup[1]=at(p[1],-8,drop*.65);
+    windup[2]=wind;windup[3]=at(p[3],3,-6);
+    impact[0]=at(p[0],lean*.5,drop);impact[1]=at(p[1],lean,drop);
+    impact[2]=extension;impact[3]=at(p[3],-6,drop*.5);
+    impact[4]=[p[4][0]+Math.max(3,lean),type==='kick'?-13:0];
+    impact[5]=at(p[5],-5,0);
+    if(type==='kick')impact[4]=[52,-11];
+    const age=a.age||0, startup=a.startup||.001, active=a.active||.001;
+    if(age<startup*.68)return blend(p,windup,ease(age/(startup*.68)));
+    if(age<startup+active*.32)return blend(windup,impact,ease((age-startup*.68)/(startup*.32+active*.32)));
+    return blend(impact,p,ease((age-startup-active*.32)/(active*.68+a.recovery)));
+  }
+  function update(f,t) {
+    let s=cache.get(f);
+    if(!s){s={x:f.x,time:t,travel:0,velocity:0};cache.set(f,s);}
+    const dt=Math.max(0,t-s.time);
+    if(dt){
+      const dx=(f.x||0)-(s.x||0);
+      s.velocity=dx/dt;
+      s.travel+=Math.min(Math.abs(dx),26);
+      s.time=t;s.x=f.x;
+    }
+    const next=targetPose(f,s,t);
+    if(!s.joints)s.joints=next;
+    else if(dt)s.joints=blend(s.joints,next,1-Math.exp(-dt*(f.action?80:34)));
+    return s.joints;
+  }
+  function bladeAngle(action,pose) {
+    const rest=pose==='guard'?-.8:.60;
+    const route={
+      edge1:[-1.85,-.25],edge2:[1.22,-.68],edge3:[.9,-1.25],
+      edgeFront:[.35,0],edgeLow:[.83,.29],edgeAir:[-1.7,1.08],
+      drawFront:[2.38,-.18],drawBack:[2.38,-.34],echo:[.7,0]
+    }[action?.id];
+    if(!route)return rest;
+    const [wind,finish]=route, {age,startup,active,recovery}=action;
+    const held=startup*.7, peak=startup+active*.38;
+    if(age<held)return mix(rest,wind,ease(age/held));
+    if(age<peak)return mix(wind,finish,ease((age-held)/(peak-held)));
+    return mix(finish,rest,ease((age-peak)/(startup+active+recovery-peak)));
+  }
+  function limb(c,a,b,d,width,color,light,lift) {
+    const middle=[mix(a[0],b[0],.46)+lift,mix(a[1],b[1],.44)];
+    const points=[a,middle,b];
+    stroke(c,points,'#0e1220',width+3);
+    stroke(c,points,color,width);
+    stroke(c,points.map(p=>at(p,-.8,-.9)),light,1.2);
+    if(d)oval(c,b,width*.58,width*.42,d);
+    return middle;
+  }
+  let heads;
+  function draw(c,f,t,side,image) {
+    if(!image?.naturalWidth)return false;
+    heads??=makeHeads(image);
+    const k=costumes[f.id];
+    if(!k)return false;
+    const [hip,shoulder,lead,rear,front,back]=update(f,t);
+    const facing=f.action?.facing||f.facing||1, prone=f.pose==='down'||f.pose==='ko';
+    const darkPants='#262434', outline='#111322';
+    const bodyAngle=Math.atan2(shoulder[0]-hip[0],hip[1]-shoulder[1]);
+    const head=at(shoulder,prone?-11:3,prone?0:-17);
+    c.save();c.scale(facing,1);c.lineCap='round';c.lineJoin='round';
+    const accent=side===0?'#75e7ee':'#ffba76';
+    const sleeve=f.id==='shear'||f.id==='edge';
+    const feet=[back,front];
+    for(const [i,foot] of feet.entries()){
+      limb(c,at(hip,i?4:-4,0),at(foot,0,-4),null,i?7:6,darkPants,k.rim,i?8:-7);
+      shape(c,[at(foot,-6,-6),at(foot,4,-7),at(foot,6,-4),at(foot,13,-1),at(foot,12,1),at(foot,-7,1)],k.shoes,outline);
+      if(f.id==='pulse')stroke(c,[at(foot,-4,-3),at(foot,5,-2),at(foot,10,0)],'#f1949c',1);
+    }
+    limb(c,at(shoulder,-5,2),rear,k.skin,sleeve?6:5,sleeve?k.shade:k.cloth,k.rim,-7);
+    c.save();c.translate(...hip);c.rotate(bodyAngle);
+    const length=Math.hypot(shoulder[0]-hip[0],shoulder[1]-hip[1]);
+    if(f.id==='shear'){
+      const flare=prone?0:(front[0]-back[0])*.18;
+      if(!prone){
+        const hem=Math.max(6,-hip[1]-7);
+        shape(c,[[-12,-4],[11,-4],[16+flare,hem],[4,hem+2],[-1,5],[-6,hem+2],[-15-flare,hem]],k.cloth,outline);
+        stroke(c,[[-10,1],[-14-flare,hem-3]],'#fff8ef',1.3);
+        stroke(c,[[0,1],[4,hem]],'#333040',2.6);
+      }
+      shape(c,[[-13,-length+2],[12,-length],[11,0],[-12,2]],k.cloth,outline);
+      stroke(c,[[-9,-length+4],[7,-9],[9,-1]],'#2b2332',4.5);
+      stroke(c,[[-12,-3],[11,-4]],'#292431',7);
+      stroke(c,[[-12,-length],[10,-length+3]],'#211d31',8);
+    }else{
+      shape(c,[[-10,-length+2],[11,-length],[9,-length*.45],[12,3],[-12,3],[-10,-length*.46]],k.cloth,outline);
+      stroke(c,[[-10,-length+3],[-9,-length*.5],[-12,1]],k.rim,1.5);
+      const collar=f.id==='pulse'?'#b83e52':k.cloth;
+      shape(c,[[-12,-length+1],[-10,-length-9],[10,-length-6],[12,-length+3],[4,-length+7]],collar,outline);
+      if(f.id==='pulse')stroke(c,[[-11,-length-3],[-2,-length+2],[7,-length+6]],'#f67979',1.6);
+    }
+    stroke(c,[[-9,-4],[-4,-4]],accent,1.6);
+    c.restore();
+    const elbow=limb(c,at(shoulder,7,2),lead,k.skin,sleeve?7:5.4,k.cloth,k.rim,8);
+    if((f.id==='prism'||f.id==='shear')&&f.pose!=='guard'&&!prone){
+      const fingers=f.id==='prism'?[[0,-9],[4,-10],[7,-7],[8,-3]]:[[1,-7],[4,-7],[6,-4]];
+      shape(c,[at(lead,-5,1),at(lead,-3,-4),at(lead,1,-6),at(lead,5,-4),
+        at(lead,5,0),at(lead,2,4)],k.skin,outline);
+      for(const [i,tip] of fingers.entries())stroke(c,[at(lead,-2+i*2,-3),at(lead,...tip)],k.skin,1.9);
+    }
+    if(f.id==='pulse'){
+      for(const fist of [rear,lead]){
+        shape(c,[at(fist,-4,-1),at(fist,-2,-5),at(fist,3,-5),at(fist,6,-2),
+          at(fist,5,2),at(fist,0,4)],k.skin,outline);
+        stroke(c,[at(fist,0,-4),at(fist,3,-3),at(fist,5,-2)],'#ffe0ca',1.15);
+      }
+    }
+    if(f.id==='shear'){
+      shape(c,[at(shoulder,8,0),at(elbow,6,-2),at(elbow,9,6),at(elbow,-2,8),at(shoulder,0,7)],k.cloth,outline);
+      for(const offset of [.62,.81]){
+        const p=[mix(elbow[0],lead[0],offset),mix(elbow[1],lead[1],offset)];
+        stroke(c,[at(p,-2,-3),at(p,1,2)],'#332834',1.7);
+      }
+    }
+    c.save();c.translate(...head);c.rotate(prone?1.1:bodyAngle*.29);
+    const headSize=f.id==='prism'?49:46;
+    c.drawImage(heads[f.id],-headSize/2,-headSize/2,headSize,headSize);
+    c.restore();
+    if(f.id==='edge'){
+      const angle=bladeAngle(f.action,f.pose);
+      const dx=Math.cos(angle),dy=Math.sin(angle), tip=at(lead,dx*50,dy*50);
+      const end=at(lead,-dx*10,-dy*10);
+      stroke(c,[end,lead,tip],outline,5);
+      stroke(c,[at(lead,dx*4,dy*4),tip],f.status?.upgrade>0?'#8edbff':'#dce6f6',2.8);
+      stroke(c,[at(lead,-dy*4,dx*4),at(lead,dy*4,-dx*4)],'#867e96',2.4);
+      oval(c,lead,3.7,3.4,k.skin);
+    }
+    c.restore();
+    return true;
+  }
+  globalThis.FighterArt={draw};
+})();

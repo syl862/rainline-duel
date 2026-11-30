@@ -506,7 +506,8 @@
       }
       if (a.phase === "active" && a.damage && !a.projectile && !a.line && !a.touched && !a.dash) {
         if (a.newlyActive) this.effect(a.pull ? "pull" : a.dive ? "dive" : "strike", p, p.x,
-          p.y + 42, a.active + .08, { x2: p.x + a.range * a.facing, y2: p.y + 42, range: a.range, facing: a.facing });
+          p.y + 42, a.active + .08, { x2: p.x + a.range * a.facing, y2: p.y + 42, range: a.range,
+            facing: a.facing, move: a.id, fighter: p.id, upgraded: p.status.upgrade > 0 });
         const lowPull = a.pull && opponent.pulled && opponent.stun;
         const validEcho = !a.echo || opponent.status.mark && opponent.markOwner === p.index &&
           Math.abs(p.x - opponent.x) >= config.drawBonus.minimumEchoRange;
@@ -842,7 +843,7 @@
         source.status.fieldHits++;
         if (source.status.fieldHits === 3) this.fieldFinish(source, target, facing);
       }
-      this.effect(m.unavoidable && m.super ? "super-hit" : "hit", source, x, y, .26, { facing, combo: target.combo });
+      this.effect(m.unavoidable && m.super ? "super-hit" : "hit", source, x, y, .26, { facing, combo: target.combo, move: m.id });
       this.emit("hit", source, { target: target.index, move: m.id, damage: impact.damage ?? target.lastDamage, x, y, combo: target.combo });
       this.hitstop = Math.max(this.hitstop, m.super ? .055 : .039);
     }

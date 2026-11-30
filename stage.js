@@ -216,30 +216,12 @@
     }
     c.restore();
   }
-  function effect(c,e) {
-    const x=e.x, y=FLOOR-(e.y||0), x2=e.x2??x, y2=FLOOR-(e.y2??e.y??0);
-    if(!Number.isFinite(x)) return;
-    const frac=limit((e.life??.2)/(e.duration||.3),0,1), tint=e.color||'#81edf2';
-    c.save(); c.globalAlpha=.4+frac*.6; c.lineCap='round';
-    if(e.type==='diagonal') {
-      c.globalAlpha=.22; line(c,tint,(e.width||14)*2,[x,y],[x2,y2]);
-      c.globalAlpha=.94; c.setLineDash([9,7]); line(c,tint,2,[x,y],[x2,y2]); c.setLineDash([]);
-      disc(c,x2,y2,5,3,tint);
-    } else if(x!==x2||y!==y2) {
-      c.globalAlpha=.22*frac; line(c,tint,(e.width||10)+7,[x,y],[x2,y2]);
-      c.globalAlpha=.83*frac; line(c,tint,2+frac*4,[x,y],[x2,y2]);
-    } else {
-      const black=e.type==='black-flash', r=(1-frac)*26+7;
-      for(let j=0;j<6;j++) {
-        const angle=j*Math.PI/3+frac, dx=Math.cos(angle), dy=Math.sin(angle);
-        line(c,black?'#2c122c':tint,black?4:2,[x+dx*r*.4,y+dy*r*.4],[x+dx*r,y+dy*r],[x+dx*r*1.27-4,y+dy*r*1.27+2]);
-        if(black) line(c,'#ff626c',1,[x+dx*r*.4,y+dy*r*.4],[x+dx*r,y+dy*r]);
-      }
-    }
-    c.restore();
-  }
   function summon(c,s,index,t) {
-    const forward=s.action?.facing??s.facing??1, swing=s.action?18:0;
+    const a=s.action, forward=a?.facing??s.facing??1;
+    const swing=a?.phase==='active'?Math.min(1,(a.age-a.startup)/(a.active||.1)*2):0;
+    const charging=a?.phase==='startup'?Math.min(1,a.age/a.startup):0;
+    const reach=33+Math.max(0,swing)*((a?.range||90)-40)-charging*26;
+    const bob=Math.sin(t*4.1)*4;
     c.save(); c.translate(s.x,FLOOR-(s.y||0)-7); c.scale(forward,1);
     c.globalAlpha=s.interrupted>0?.33:.83;
     if(s.action?.phase==='startup') {
@@ -249,49 +231,48 @@
       c.fillRect(-16,7-height,reach+16,height);
       line(c,s.action.grab?'#e7aff3':'#afc3ff',1.4,[-16,7],[reach,7],[reach,7-height]);
     }
-    disc(c,0,-52,16,15,'#2d3b66'); disc(c,1,-53,10,8,'#becbfe');
-    poly(c,'#364b7e',[-12,-50],[15,-48],[19,-25],[8,-5],[-15,-12],[-20,-28]);
-    line(c,'#728bd2',6,[-12,-45],[-24,-28],[-12,-18]);
-    line(c,'#9ba9f0',6,[10,-46],[22,-30],[25+swing,-38+Math.sin(t*6)*4]);
-    line(c,index===1?'#ecac62':'#71e5ef',2,[-2,-48],[4,-47]);
+    const aura=c.createRadialGradient(0,-44,4,0,-44,74);
+    aura.addColorStop(0,'#9c78eb60');aura.addColorStop(1,'#4f58bc00');
+    c.fillStyle=aura;c.fillRect(-74,-118,148,148);
+    c.translate(0,bob);
+    poly(c,'#262b52',[-13,-75],[15,-69],[28,-48],[23,-25],[12,-14],[9,1],[-11,-16],[-21,-21],[-31,-45]);
+    poly(c,'#4a5382',[-16,-64],[16,-67],[25,-48],[13,-37],[6,-21],[-13,-27],[-21,-44]);
+    poly(c,'#9ea4d1',[-14,-82],[-4,-91],[8,-92],[17,-83],[20,-71],[9,-60],[-8,-65],[-16,-73]);
+    poly(c,'#252844',[-13,-76],[16,-79],[13,-67],[4,-64],[-8,-69]);
+    line(c,index===1?'#ffd0ae':'#e7d3ff',2,[-10,-75],[11,-77]);
+    line(c,'#4b4f83',9,[-15,-60],[-35,-43],[-26,-23]);
+    line(c,'#a2ace4',7,[13,-60],[22+reach*.34,-45-charging*12],[reach,a?.grab?-21:-46]);
+    for(const n of [0,1,2])line(c,'#d0c1f3',1.8,[reach-2,-47+n*3],[reach+7,-46+n*4],[reach+4,-42+n*4]);
     c.restore();
-  }
-  function drawPull(c,p,action,y,t) {
-    const facing=action.facing||p.facing, palm=[p.x+facing*27,y-61];
-    const range=action.range;
-    for(let n=0;n<4;n++) {
-      const distance=46+(n+(1-t*8%1))*(range-46)/4;
-      const x=p.x+facing*distance, width=8+n*1.4, offset=(n-1.5)*13;
-      line(c,'#77ecffbd',1.6,[x+facing*width,palm[1]+offset-4],[x,palm[1]+offset],[x+facing*width,palm[1]+offset+4]);
-    }
-    disc(c,...palm,6,6,'#89f6ff');
   }
   function draw(canvas,match,t=0,selection=['prism','shear'],opponentLabel='2P') {
     const c=canvas.getContext('2d');
     c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0); background(c,t);
     const players=match?.players||selection.map((id,i)=>({id,x:i===0?380:720,y:0,facing:i===0?1:-1,pose:'idle'}));
-    for(const e of match?.effects||[]) if(e.type==='diagonal') effect(c,e);
+    const fightTime=match?.now??t;
+    for(const e of match?.effects||[]) if(e.type==='diagonal') SkillArt.effect(c,e,FLOOR,fightTime);
     players.forEach((p,i)=>{
       const tint=i===0?'#7de4ef':'#efae6b', shadow=limit(1-(p.y||0)/270,.42,1);
       disc(c,p.x,FLOOR+4,27*shadow,4,'#0b101cbb');
       line(c,tint,1.7,[p.x-13,FLOOR+7],[p.x+13,FLOOR+7]);
       if(p.status?.field>0) {
-        const circle=c.createRadialGradient(p.x,FLOOR,5,p.x,FLOOR,145);
-        circle.addColorStop(0,'#e86b5346'); circle.addColorStop(1,'#e86b5300');
-        c.fillStyle=circle; c.fillRect(p.x-145,FLOOR-110,290,135);
+        SkillArt.field(c,p.x,FLOOR,fightTime,p.status.fieldFinish);
       }
-      if(p.status?.summon) summon(c,p.status.summon,i,t);
+      if(p.status?.summon) summon(c,p.status.summon,i,fightTime);
       const y=FLOOR-(p.y||0), action=p.action;
-      if(action?.id==='pull' && action.phase!=='recovery') drawPull(c,p,action,y,match.now);
+      SkillArt.aura(c,p,y,fightTime);
       if(action?.id!=='pull' && action?.phase==='startup' && action.range>45) {
         const toward=action.facing||p.facing, x2=limit(p.x+toward*action.range,35,W-35);
         line(c,i===0?'#78e6ef75':'#fcb47c75',1.5,[p.x,y-6],[x2,y-6],[x2,y-13]);
       }
       c.save(); c.translate(p.x,y);
-      body(c,p,match?.now??t,i); c.restore();
+      if(!FighterArt.draw(c,p,fightTime,i,portraitArt))body(c,p,fightTime,i);
+      c.restore();
+      SkillArt.ready(c,p,y,fightTime);
       if(match) {
         c.font='700 11px system-ui'; c.textAlign='center'; c.fillStyle=tint;
-        c.fillText(i===0?'1P':opponentLabel,p.x,y-(p.pose==='down'?43:99));
+        const nameHeight=p.pose==='down'||p.pose==='ko'?40:p.crouching||p.pose==='crouch'?80:123;
+        c.fillText(i===0?'1P':opponentLabel,p.x,y-nameHeight);
       }
       const black=p.status?.blackFlash;
       if(black && !black.checked && match.now <= black.closes) {
@@ -302,17 +283,12 @@
       }
       if(p.status?.mark>0) disc(c,p.x,y-36,4,4,'#86bfff');
     });
-    for(const q of match?.projectiles||[]) {
-      const height=q.y||0, r=q.radius||10, tint=q.type==='beam'?'#b99bff':'#ff5369';
-      line(c,tint,3,[q.x-(q.facing||1)*r*2.7,FLOOR-height+3],[q.x,FLOOR-height]);
-      disc(c,q.x,FLOOR-height,r,r,tint+'48');
-      disc(c,q.x,FLOOR-height,r*.37,r*.83,'#ffe2cb');
-    }
+    for(const q of match?.projectiles||[])SkillArt.projectile(c,q,FLOOR,fightTime);
     for(const e of match?.effects||[]) {
       if(e.type==='diagonal') continue;
       const marked=e.type==='mark'?players[e.target]:null;
-      if(marked) effect(c,{...e,x:marked.x,y:marked.y+50});
-      else effect(c,e);
+      if(marked) SkillArt.effect(c,{...e,x:marked.x,y:marked.y+50},FLOOR,fightTime);
+      else SkillArt.effect(c,e,FLOOR,fightTime);
     }
   }
   function portrait(canvas,id) {
