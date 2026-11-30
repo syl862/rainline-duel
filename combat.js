@@ -91,7 +91,7 @@
       hp: fighters[id].hp, maxHP: fighters[id].hp, energy: 100, meter: 0, pose: "idle",
       action: null, stun: 0, blockstun: 0, knockdown: 0, rise: 0, landDown: 0,
       combo: 0, pulled: false, bounced: false, prismFinish: false, flashes: 0, grabbed: false,
-      buffer: new Map(), wake: new Set(), previous: new Set(), lastContact: -1, markOwner: null,
+      buffer: new Map(), wake: new Map(), previous: new Set(), lastContact: -1, markOwner: null,
       spentAt: -10, abilityAt: 0, dashAt: 0, shieldAt: 0, emptyPending: false, summonArmed: false,
       status: {
         field: 0, fieldHits: 0, fieldFinish: 0, upgrade: 0, mark: 0, summon: null, armor: 0,
@@ -148,18 +148,20 @@
       this.roundTicks++;
       this.time = Math.max(0, config.roundTime - this.roundTicks * dt);
       const controls = this.players.map((p, i) => this.readInput(p, inputs[i] || empty));
+      const flashes = this.players.map(p => this.prepareBlackFlash(p, this.players[1 - p.index]));
 
       if (this.hitstop > 0) {
         this.hitstop -= dt;
-        for (const p of this.players) this.blackFlash(p, this.players[1 - p.index]);
+        for (const flash of flashes) if (flash) this.applyBlackFlash(flash);
         this.finishCheck();
         return;
       }
 
       this.effects = this.effects.filter((effect) => (effect.life -= dt) > epsilon);
       for (const p of this.players) this.updatePlayer(p);
-      for (const p of this.players) this.readFlashMiss(p);
-      for (let i = 0; i < 2; i++) this.control(this.players[i], this.players[1 - i], controls[i]);
+      for (let i = 0; i < 2; i++) {
+        this.control(this.players[i], this.players[1 - i], controls[i], flashes[i]);
+      }
 
       const impacts = [];
       for (const p of this.players) {
@@ -177,11 +179,13 @@
       this.updatePending(impacts);
       // Snapshot defenses before applying either player's damage so simultaneous hits trade.
       for (const impact of impacts) this.prepareImpact(impact);
-      for (const impact of impacts) this.applyImpact(impact);
-      for (const p of this.players) {
-        this.blackFlash(p, this.players[1 - p.index]);
-        this.setPose(p, controls[p.index]);
+      const blocking = new Set(impacts.filter(impact => impact.result === "block").map(impact => impact.target));
+      for (const impact of impacts) {
+        if (impact.result === "parry" && blocking.has(impact.target)) impact.result = "hit";
+        this.applyImpact(impact);
       }
+      for (const flash of flashes) if (flash) this.applyBlackFlash(flash);
+      for (const p of this.players) this.setPose(p, controls[p.index]);
       this.finishCheck();
     }
 
@@ -222,8 +226,9 @@
       if (!s.mark) p.markOwner = null;
       if (!s.field && !s.fieldFinish) s.fieldHits = 0;
       if (s.summon && (s.summon.remaining -= dt) <= 0) s.summon = null;
-      if (!s.exhausted && !p.emptyPending && this.now - p.spentAt >= config.rechargeDelay - epsilon) {
-        p.energy = Math.min(config.maxEnergy, p.energy + config.rechargeRate * dt);
+      if (!s.exhausted && !p.emptyPending) {
+        const elapsed = Math.min(dt, this.now - p.spentAt - config.rechargeDelay);
+        if (elapsed > epsilon) p.energy = Math.min(config.maxEnergy, p.energy + config.rechargeRate * elapsed);
       }
       if (p.emptyPending && !p.action && !p.stun && !p.knockdown && !p.rise) {
         p.emptyPending = false;
@@ -231,8 +236,7 @@
         p.spentAt = this.now + config.exhaustTime - config.rechargeDelay;
         this.emit("exhaust", p);
       }
-      s.infinityReady = p.id === "prism" && this.now >= p.shieldAt - epsilon && p.energy > 0 &&
-        !p.action && !p.stun && !p.knockdown && !p.rise && p.y <= 0 && !s.exhausted && !p.previous.has("down");
+      s.infinityReady = this.infinityReady(p, p.previous.has("down"));
       if (p.grabbed && !p.stun) p.grabbed = false;
       if (s.blackFlash && this.now - s.blackFlash.closes > 0.22) s.blackFlash = null;
       if (s.blackFlashResult && this.now >= p.flashResultUntil) s.blackFlashResult = "";
@@ -240,7 +244,7 @@
         if (this.now - buffered.time > config.inputBuffer + epsilon) p.buffer.delete(key);
       }
     }
-    control(p, opponent, input) {
+    control(p, opponent, input, flashing) {
       const s = p.status;
       const b = p.buffer;
       const h = input.held;
@@ -250,30 +254,29 @@
       p.crouching = h.has("down") && !p.y;
 
       if (p.knockdown || p.rise || p.landDown) {
-        for (const key of ["up", "dash"]) if (b.has(key)) p.wake.add(key);
-        if (h.has("guard")) p.wake.add("guard");
+        for (const key of ["up", "dash"]) if (b.has(key)) p.wake.set(key, b.get(key));
+        if (h.has("guard")) p.wake.set("guard", { down: h.has("down") });
       }
       const disabled = p.knockdown || p.rise || p.landDown || p.stun || s.exhausted || p.emptyPending && !p.action;
       if (disabled) return;
       if (p.wake.size) {
         for (const key of ["up", "dash"]) {
-          if (p.wake.has(key) && !b.has(key)) b.set(key, { time: this.now, dir: horizontalInput, down: false });
+          if (p.wake.has(key) && !b.has(key)) b.set(key, { ...p.wake.get(key), time: this.now });
         }
-        if (p.wake.has("guard")) p.wakeGuardUntil = this.now + 0.10;
+        if (p.wake.has("guard")) {
+          p.wakeGuardUntil = this.now + 0.10;
+          p.wakeGuardCrouching = p.wake.get("guard").down;
+        }
         p.wake.clear();
       }
       if (p.blockstun) {
         p.guarding = h.has("guard") && !p.y;
         return;
       }
+      if (flashing) return;
 
       if (s.summon && !h.has("super") && !input.pressed.has("super")) p.summonArmed = true;
       if (s.summon && p.summonArmed && this.summonCommand(p, opponent, h)) return;
-      const flashKey = s.blackFlash?.key;
-      const flashInput = flashKey && b.get(flashKey);
-      if (flashInput && !s.blackFlash.checked && flashInput.time >= s.blackFlash.opens - epsilon &&
-        flashInput.time <= s.blackFlash.closes + epsilon) return;
-
       const attack = b.get("attack");
       const dash = b.get("dash");
       const skill = b.get("skill");
@@ -321,7 +324,7 @@
           if (!air && p.id === "pulse") id = skill.down ? "groundPunch" : "delayedPunch";
           if (id && this.now >= p.abilityAt - epsilon && !(id === "pull" && opponent.pulled)) {
             consume("skill");
-            this.startAction(p, id);
+            this.startAction(p, id, p.facing, "skill");
             return;
           }
         }
@@ -386,6 +389,7 @@
 
       if (p.action) return;
       p.guarding = !p.y && (h.has("guard") || p.wakeGuardUntil > this.now);
+      if (p.guarding && !h.has("guard") && p.wakeGuardCrouching) p.crouching = true;
       if (!p.guarding && !p.crouching) {
         const speed = fighters[p.id].speed * (p.energy < config.lowEnergy ? 0.8 : 1) * (s.armor ? 1.25 : 1);
         p.x = clamp(p.x + horizontalInput * speed * config.step * (p.y ? 0.83 : 1), config.minX, config.maxX);
@@ -393,7 +397,7 @@
       }
     }
 
-    startAction(p, id, facing = p.facing) {
+    startAction(p, id, facing = p.facing, inputKey = "attack") {
       const m = moves[id];
       if (p.energy < (m.cost || 0) - epsilon) {
         p.status.energyFlash = 0.35;
@@ -409,7 +413,7 @@
       const speed = (normal && p.energy < config.lowEnergy ? 1.2 : 1) *
         (normal && p.status.armor ? 0.8 : 1) * (sharpened ? config.drawBonus.time : 1);
       const action = {
-        ...m, id, age: 0, startedAt: this.now,
+        ...m, id, inputKey, age: 0, startedAt: this.now,
         startup: m.startup * speed, recovery: m.recovery * speed,
         damage: m.damage * (sharpened ? config.drawBonus.damage : 1),
         range: m.range + (sharpened ? config.drawBonus.range : 0),
@@ -504,12 +508,18 @@
         if (a.newlyActive) this.effect(a.pull ? "pull" : a.dive ? "dive" : "strike", p, p.x,
           p.y + 42, a.active + .08, { x2: p.x + a.range * a.facing, y2: p.y + 42, range: a.range, facing: a.facing });
         const lowPull = a.pull && opponent.pulled && opponent.stun;
-        const validEcho = !a.echo || opponent.status.mark && opponent.markOwner === p.index;
+        const validEcho = !a.echo || opponent.status.mark && opponent.markOwner === p.index &&
+          Math.abs(p.x - opponent.x) >= config.drawBonus.minimumEchoRange;
         if (!lowPull && validEcho && this.inRange(p.x, p.y, a.facing, a, opponent)) {
           a.touched = true;
           impacts.push({ source: p, target: opponent, move: a, facing: a.facing, action: a });
         }
-        if (!a.echo && this.hitSummon(p, opponent, a, p.x, p.y, a.facing)) a.summonHit = true;
+        const summon = opponent.status.summon;
+        if (!a.echo && !a.summonHit && summon?.action?.phase === "startup" &&
+          this.inRange(p.x, p.y, a.facing, a, summon)) {
+          this.interruptSummon(p, summon, a.id);
+          a.summonHit = true;
+        }
       }
       if (a.age >= (a.landed ? a.landed + a.recovery : a.startup + a.active + a.recovery) - epsilon) p.action = null;
     }
@@ -600,15 +610,11 @@
       }
     }
 
-    hitSummon(p, opponent, a, x, y, facing) {
-      const summon = opponent.status.summon;
-      if (a.summonHit || !summon?.action || summon.action.phase !== "startup") return false;
-      if (!this.inRange(x, y, facing, a, summon)) return false;
+    interruptSummon(p, summon, id) {
       summon.action = null;
       summon.interrupted = .26;
       this.effect("block", p, summon.x, 48, .19);
-      this.emit("summon-interrupt", p, { target: opponent.index, x: summon.x, y: 48, move: a.id });
-      return true;
+      this.emit("summon-interrupt", p, { target: 1 - p.index, x: summon.x, y: 48, move: id });
     }
 
     queueLine(p, a) {
@@ -655,7 +661,7 @@
         }
         const summon = target.status.summon;
         if (summon?.action?.phase === "startup" && collides(summon.x, 0, 110)) {
-          this.hitSummon(source, target, { ...q.move, range: q.radius + 10 }, previous, 0, q.facing);
+          this.interruptSummon(source, summon, q.move.id);
           return false;
         }
         return q.life > 0 && q.x > config.minX - 95 && q.x < config.maxX + 95;
@@ -670,22 +676,38 @@
           const line = entry.line;
           this.effects = this.effects.filter(effect => effect !== entry.warning);
           this.effect("diagonal-hit", entry.source, line.x, line.y, .24, line);
-          const low = target.y + 6;
-          const high = Math.min(line.y2, target.y + (target.crouching ? 60 : 105));
-          const upperX = line.x + (line.x2 - line.x) * high / line.y2;
-          const lowerX = line.x + (line.x2 - line.x) * low / line.y2;
-          const thickness = line.width * Math.hypot(line.x2 - line.x, line.y2) / line.y2;
-          if (low <= line.y2 && target.x >= Math.min(upperX, lowerX) - thickness &&
-            target.x <= Math.max(upperX, lowerX) + thickness) impacts.push({ ...entry, target });
+          if (this.lineHits(line, target)) impacts.push({ ...entry, target });
+          const summon = target.status.summon;
+          if (summon?.action?.phase === "startup" && this.lineHits(line, summon)) {
+            this.interruptSummon(entry.source, summon, entry.move.id);
+          }
         } else if (!entry.cancelled) {
           impacts.push({ ...entry, target });
         }
         return false;
       });
     }
+
+    lineHits(line, target) {
+      const low = target.y + 6;
+      if (low > line.y2) return false;
+      const high = Math.min(line.y2, target.y + (target.crouching ? 60 : 105));
+      const upperX = line.x + (line.x2 - line.x) * high / line.y2;
+      const lowerX = line.x + (line.x2 - line.x) * low / line.y2;
+      const thickness = line.width * Math.hypot(line.x2 - line.x, line.y2) / line.y2;
+      return target.x >= Math.min(upperX, lowerX) - thickness &&
+        target.x <= Math.max(upperX, lowerX) + thickness;
+    }
     invulnerable(p) {
       const span = p.action?.invuln;
-      return p.knockdown || p.rise || (span && p.action.age >= span[0] - epsilon && p.action.age <= span[1] + epsilon);
+      return p.knockdown || p.rise || (span && p.action.phase !== "recovery" &&
+        p.action.age >= span[0] - epsilon && p.action.age <= span[1] + epsilon);
+    }
+
+    infinityReady(p, crouching) {
+      return p.id === "prism" && this.now >= p.shieldAt - epsilon && p.energy > 0 &&
+        !p.action && !p.stun && !p.blockstun && !p.knockdown && !p.rise && !p.y &&
+        !p.status.exhausted && !crouching;
     }
 
     throwable(p) {
@@ -705,7 +727,7 @@
         (m.level === "mid" || m.level === "low" && p.crouching || m.level === "overhead" && !p.crouching)) {
         impact.result = "block";
       } else if (!unavoidable && !m.grab && !m.super && p.status.infinityReady &&
-        !p.action && p.energy > 0 && !p.y) {
+        this.infinityReady(p, p.crouching)) {
         impact.result = "parry";
       } else {
         impact.result = "hit";
@@ -811,7 +833,7 @@
         action.flashOpened = true;
         source.status.blackFlash = {
           since: this.now, opens: this.now + config.flashOpen, closes: this.now + config.flashClose,
-          key: m.cost ? "skill" : "attack", move: m, scale, x, y, bounce,
+          key: action.inputKey, move: m, x, y, bounce,
         };
         source.status.blackFlashResult = "";
       }
@@ -877,47 +899,40 @@
       }
     }
 
-    blackFlash(p, target) {
-      const window = p.status.blackFlash;
+    prepareBlackFlash(source, target) {
+      const window = source.status.blackFlash;
       if (!window || window.checked) return;
-      const input = p.buffer.get(window.key);
+      const input = source.buffer.get(window.key);
       if (!input || input.time <= window.since + epsilon) return;
       window.checked = true;
       const early = input.time < window.opens - epsilon;
       const late = input.time > window.closes + epsilon;
-      if (early || late || target.flashes >= config.flashLimit || !target.hp) {
+      if (early || late || target.flashes >= config.flashLimit || !source.hp || !target.hp) {
         if (early || late) {
-          p.status.blackFlashResult = early ? "早了" : "晚了";
-          p.flashResultUntil = this.now + .65;
+          source.status.blackFlashResult = early ? "早了" : "晚了";
+          source.flashResultUntil = this.now + .65;
         }
         return;
       }
-      p.buffer.delete(window.key);
-      p.status.blackFlashResult = "黑闪";
-      p.flashResultUntil = this.now + .75;
-      target.flashes++;
-      const m = window.move;
-      if (window.bounce) {
-        window.bounce.cancelled = true;
-        this.floorTarget(target, .56);
-      }
-      if (m.id === "groundPunch") this.floorTarget(target, Math.max(target.knockdown, .53) + .19);
-      target.stun += .10;
-      this.damage(p, target, m, (window.bounce ? 15 : m.damage * .30) * getScale(target.combo));
-      this.effect("black-flash", p, window.x, window.y, .37);
-      this.emit("black-flash", p, { target: target.index, move: m.id, damage: target.lastDamage, x: window.x, y: window.y });
-      this.hitstop = Math.max(this.hitstop, .065);
+      source.buffer.delete(window.key);
+      if (window.bounce) window.bounce.cancelled = true;
+      return { source, target, window };
     }
 
-    readFlashMiss(p) {
-      const window = p.status.blackFlash;
-      const attempt = window && p.buffer.get(window.key);
-      if (!attempt || window.checked || attempt.time <= window.since + epsilon) return;
-      if (attempt.time < window.opens - epsilon || attempt.time > window.closes + epsilon) {
-        window.checked = true;
-        p.status.blackFlashResult = attempt.time < window.opens ? "早了" : "晚了";
-        p.flashResultUntil = this.now + .65;
+    applyBlackFlash({ source, target, window }) {
+      source.status.blackFlashResult = "黑闪";
+      source.flashResultUntil = this.now + .75;
+      target.flashes++;
+      const m = window.move;
+      if (!target.status.armor) {
+        if (window.bounce) this.floorTarget(target, .56);
+        if (m.id === "groundPunch") this.floorTarget(target, Math.max(target.knockdown, .53) + .19);
+        target.stun += .10;
       }
+      this.damage(source, target, m, (window.bounce ? 15 : m.damage * .30) * getScale(target.combo));
+      this.effect("black-flash", source, window.x, window.y, .37);
+      this.emit("black-flash", source, { target: target.index, move: m.id, damage: target.lastDamage, x: window.x, y: window.y });
+      this.hitstop = Math.max(this.hitstop, .065);
     }
 
     setPose(p, input) {
@@ -930,8 +945,7 @@
       else if (p.y) p.pose = "jump";
       else if (input.held.has("down")) p.pose = "crouch";
       else p.pose = horizontal(input) ? "walk" : "idle";
-      p.status.infinityReady = p.id === "prism" && this.now >= p.shieldAt - epsilon && p.energy > 0 &&
-        (p.pose === "idle" || p.pose === "walk" || p.pose === "guard");
+      p.status.infinityReady = this.infinityReady(p, p.crouching);
     }
 
     finishCheck() {

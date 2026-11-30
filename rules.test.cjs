@@ -1,0 +1,379 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+require("./combat.js");
+
+const { Match, config, fighters, moves } = globalThis.Fight;
+const keys = text => text.split(" ").filter(Boolean);
+const input = (pressed = "", held = "", time) => ({
+  pressed: new Set(keys(pressed)),
+  held: new Set(keys(held)),
+  times: time === undefined ? undefined : { [pressed]: time },
+});
+
+function step(match, a = "", heldA = "", b = "", heldB = "") {
+  match.step([input(a, heldA), input(b, heldB)]);
+  return match.events;
+}
+
+function advance(match, count, heldA = "", heldB = "") {
+  const events = [];
+  for (let i = 0; i < count; i++) events.push(...step(match, "", heldA, "", heldB));
+  return events;
+}
+
+function pair(a, b, left = 490, right = 539) {
+  const match = new Match([a, b]);
+  match.players[0].x = left;
+  match.players[1].x = right;
+  return match;
+}
+
+function until(match, type, move, limit = 240) {
+  for (let i = 0; i < limit; i++) {
+    const found = match.events.find(event => event.type === type && (!move || event.move === move));
+    if (found) return found;
+    step(match);
+  }
+  assert.fail("Missing combat event " + type + " " + (move || ""));
+}
+
+test("timeout percentage ties replay a round; first to two wins completes the match", () => {
+  const m = new Match(["prism", "pulse"]);
+  m.players[0].hp = 95;
+  m.players[1].hp = 105;
+  advance(m, 7200);
+  assert.equal(m.reason, "timeout-tie");
+  assert.deepEqual(m.wins, [0, 0]);
+  assert(m.nextRound());
+  assert.equal(m.round, 1);
+  assert.equal(m.players[0].hp, 190);
+  for (let i = 0; i < 2; i++) {
+    m.players[1].hp = 0;
+    step(m);
+    if (!i) assert(m.nextRound());
+  }
+  assert.equal(m.phase, "match");
+  assert.equal(m.round, 2);
+  assert.equal(m.winner, 0);
+});
+
+test("same-step lethal trading is a draw", () => {
+  const m = pair("pulse", "pulse");
+  m.players.forEach(player => { player.hp = 1; });
+  step(m, "attack", "", "attack");
+  advance(m, 12);
+  assert.equal(m.reason, "double-ko");
+  assert.deepEqual(m.wins, [0, 0]);
+});
+
+test("a timed Black Flash trades on the same step as a lethal ordinary hit", () => {
+  const m = pair("pulse", "pulse");
+  m.players[0].hp = 1;
+  m.players[1].hp = 10;
+  step(m, "attack");
+  until(m, "hit", "pulse1");
+  assert.equal(m.players[1].hp, 2);
+  const flashAt = m.players[0].status.blackFlash.since + .125;
+  m.pending.push({ type: "test-counter", due: flashAt, source: m.players[1],
+    move: { ...moves.pulse1, id: "pulse1", damage: 10, push: 0 }, facing: -1 });
+  while (m.now + config.step < flashAt - 1e-9) step(m);
+  m.step([input("attack", "", flashAt), input()]);
+  const events = m.events;
+  assert(events.some(event => event.type === "hit" && event.player === 1 && event.move === "pulse1"));
+  assert(events.some(event => event.type === "black-flash" && event.player === 0));
+  assert.equal(m.players[0].hp, 0);
+  assert.equal(m.players[1].hp, 0);
+  assert.equal(m.reason, "double-ko");
+});
+
+test("wake-up buffering keeps crouch guard and the direction of a buffered dash", () => {
+  const guard = pair("pulse", "edge");
+  guard.players[0].knockdown = .025;
+  step(guard, "", "down guard");
+  while (guard.players[0].knockdown || guard.players[0].rise) step(guard);
+  assert(guard.players[0].guarding);
+  assert(guard.players[0].crouching);
+
+  const dash = pair("pulse", "edge");
+  dash.players[0].knockdown = .025;
+  step(dash, "dash", "left");
+  while (dash.players[0].knockdown || dash.players[0].rise) step(dash);
+  assert.equal(dash.players[0].action.id, "pulseDash");
+  assert.equal(dash.players[0].action.facing, -1);
+});
+
+test("Black Flash accepts both exact endpoints and rejects timestamps a microsecond outside", () => {
+  for (const [delta, expected] of [[.089999, "早了"], [.09, "黑闪"], [.125, "黑闪"], [.16, "黑闪"], [.160001, "晚了"]]) {
+    const m = pair("pulse", "edge");
+    step(m, "attack");
+    until(m, "hit", "pulse1");
+    const time = m.players[0].status.blackFlash.since + delta;
+    while (m.now + config.step < time - 1e-9) step(m);
+    m.step([input("attack", "", time)]);
+    assert.equal(m.players[0].status.blackFlashResult, expected);
+  }
+});
+
+test("Black Flash on a delayed punch replaces its regular secondary impact", () => {
+  const m = pair("pulse", "edge");
+  step(m, "skill");
+  until(m, "hit", "delayedPunch");
+  const time = m.players[0].status.blackFlash.since + .125;
+  while (m.now + config.step < time - 1e-9) step(m);
+  m.step([input("skill", "", time)]);
+  assert.equal(m.players[0].status.blackFlashResult, "黑闪");
+  assert(m.players[1].knockdown);
+  assert(!advance(m, 70).some(event => event.move === "pulseDelayed"));
+});
+
+test("standing guard loses to a sweep; crouching guard blocks", () => {
+  const low = pair("pulse", "edge");
+  step(low, "attack", "down", "", "guard");
+  assert(advance(low, 30, "", "guard").some(event => event.type === "hit" && event.move === "pulseLow"));
+  assert(low.players[1].knockdown);
+  const guard = pair("pulse", "edge");
+  step(guard, "attack", "down", "", "guard down");
+  assert(advance(guard, 30, "", "guard down").some(event => event.type === "block"));
+  assert.equal(guard.players[1].hp, 195);
+});
+
+test("Prism can launch, cross up, dive into one bounce, and ground the opponent", () => {
+  const m = pair("prism", "edge", 450, 491);
+  for (const id of ["prism1", "prism2", "prism3"]) {
+    step(m, "attack");
+    until(m, "hit", id);
+    advance(m, 6);
+  }
+  step(m, "dash");
+  advance(m, 27);
+  assert(m.players[0].x > m.players[1].x);
+  assert.equal(m.players[0].facing, -1);
+  step(m, "up");
+  advance(m, 7);
+  step(m, "skill");
+  until(m, "hit", "dive");
+  until(m, "bounce");
+  assert(m.players[1].bounced);
+  advance(m, 20);
+  step(m, "attack");
+  until(m, "hit", "prism1");
+  assert(m.players[1].landDown || m.players[1].knockdown);
+  assert(!advance(m, 80).some(event => event.type === "bounce"));
+});
+
+test("Prism can spend its last partial energy on a parry, then runs through exhaustion", () => {
+  const m = pair("prism", "edge");
+  m.players[0].energy = 11;
+  m.players[0].spentAt = 0;
+  step(m, "", "", "attack");
+  until(m, "parry");
+  assert.equal(m.players[0].energy, 0);
+  const events = advance(m, 110);
+  assert(events.some(event => event.type === "exhaust"));
+  assert(m.players[0].energy > 0);
+});
+
+test("spent energy waits 600 ms before recharging at 20 points per second", () => {
+  const m = pair("pulse", "edge");
+  m.players[0].energy = 30;
+  m.players[0].spentAt = m.now;
+  step(m, "skill");
+  const spentAt = m.players[0].spentAt;
+  assert.equal(m.players[0].energy, 14);
+  advance(m, 71);
+  assert(Math.abs(m.now - spentAt - 71 * config.step) < 1e-8);
+  assert.equal(m.players[0].energy, 14);
+  advance(m, 1);
+  assert.equal(m.players[0].energy, 14);
+  advance(m, 1);
+  assert(m.players[0].energy > 14);
+  advance(m, 60);
+  assert(Math.abs(m.players[0].energy - 24) <= 20 * config.step + 1e-8);
+});
+
+test("Prism super marks only an actual beam hit and does not recharge its caster's meter", () => {
+  for (const guard of ["", "guard"]) {
+    const m = pair("prism", "edge", 330, 520);
+    m.players[0].meter = 100;
+    step(m, "super", "", "", guard);
+    const hits = advance(m, 210, "", guard).filter(event => event.type === "hit");
+    assert.deepEqual(hits.map(event => event.damage), guard ? [] : [26, 18]);
+    assert.equal(m.players[0].meter, 0);
+    assert(Math.abs(m.players[1].meter - (guard ? 0 : 44 / 195 * 80)) < 1e-7);
+  }
+});
+
+test("Shear's diagonal warns from U start and resolves on its fixed axis after 350 ms", () => {
+  for (const side of [0, 1]) {
+    const m = side === 0 ? pair("shear", "pulse", 300, 495) : pair("pulse", "shear", 605, 800);
+    m.step(side === 0 ? [input("skill")] : [input(), input("skill")]);
+    const warning = m.effects.find(effect => effect.type === "diagonal");
+    const launched = m.now;
+    assert.equal(Math.sign(warning.x - warning.x2), side === 0 ? 1 : -1);
+    assert(!advance(m, 41).some(event => event.type === "hit"));
+    const hit = until(m, "hit", "diagonal");
+    const strike = m.effects.find(effect => effect.type === "diagonal-hit");
+    assert.equal(hit.target, 1 - side);
+    assert(Math.abs(m.now - launched - .35) < 1e-8);
+    assert.deepEqual([strike.x, strike.y, strike.x2, strike.y2], [warning.x, warning.y, warning.x2, warning.y2]);
+  }
+});
+
+test("Shear wave can be guarded or jumped, and its advanced string adds an aerial follow-up", () => {
+  const block = pair("shear", "pulse", 330, 505);
+  step(block, "skill", "down", "", "guard");
+  assert(advance(block, 90, "", "guard").some(event => event.type === "block" && event.move === "wave"));
+  const jump = pair("shear", "pulse", 330, 505);
+  step(jump, "skill", "down");
+  advance(jump, 14);
+  step(jump, "", "", "up");
+  advance(jump, 80);
+  assert.equal(jump.players[1].hp, 210);
+  const branch = pair("shear", "edge", 450, 490);
+  for (const [id, direction] of [["shear1", ""], ["shear2", ""], ["shearBranch", "right"], ["shear4", ""], ["shear5", ""]]) {
+    step(branch, "attack", direction);
+    until(branch, "hit", id);
+    advance(branch, 6);
+  }
+  until(branch, "hit", "shearFollowup");
+  const damage = 195 - branch.players[1].hp;
+  assert(damage >= 40 && damage <= 47);
+});
+
+test("Shear field counts distinct damaging uses, rejects guards and resolves three finisher strikes", () => {
+  const m = pair("shear", "pulse", 320, 500);
+  m.players[0].meter = 100;
+  step(m, "super");
+  advance(m, 135);
+  assert(m.players[0].status.field > 0);
+  step(m, "skill", "down", "", "guard");
+  assert(advance(m, 83, "", "guard").some(event => event.type === "block"));
+  assert.equal(m.players[0].status.fieldHits, 0);
+  for (let i = 0; i < 3; i++) {
+    step(m, "skill", "down");
+    until(m, "hit", "wave");
+    assert.equal(m.players[0].status.fieldHits, i + 1);
+    if (i < 2) advance(m, 80);
+  }
+  assert(m.players[0].status.fieldFinish > 0);
+  assert.equal(advance(m, 92).filter(event => event.type === "hit" && event.move === "fieldFinish").length, 3);
+  assert.equal(m.players[0].meter, 0);
+});
+
+test("Shear field survives a light hit but an ordinary floor attack ends it", () => {
+  const light = pair("shear", "pulse");
+  light.players[0].status.field = 5;
+  step(light, "", "", "attack");
+  until(light, "hit", "pulse1");
+  assert(light.players[0].status.field > 0);
+  const floor = pair("shear", "pulse");
+  floor.players[0].status.field = 5;
+  step(floor, "", "", "attack", "down");
+  until(floor, "hit", "pulseLow");
+  assert.equal(floor.players[0].status.field, 0);
+  const expired = pair("shear", "pulse", 300, 495);
+  expired.players[0].status.field = .09;
+  step(expired, "skill");
+  until(expired, "hit", "diagonal");
+  assert.equal(expired.players[0].status.fieldHits, 0);
+});
+
+test("Edge accepts a directional draw chord within tolerance and consumes a marked echo", () => {
+  const chord = pair("edge", "pulse", 490, 590);
+  step(chord, "attack", "right");
+  advance(chord, 7);
+  step(chord, "dash", "right");
+  assert.equal(chord.players[0].action.id, "drawFront");
+  const echo = pair("edge", "pulse", 490, 565);
+  step(echo, "skill");
+  advance(echo, 130);
+  step(echo, "attack");
+  until(echo, "hit", "edge1");
+  assert(echo.players[1].status.mark);
+  step(echo, "skill");
+  until(echo, "hit", "echo");
+  assert.equal(echo.players[0].status.upgrade, 0);
+});
+
+test("Edge summon startup can be intercepted; command grab beats guard and needs a follow-up", () => {
+  function summoned() {
+    const m = pair("edge", "pulse", 490, 543);
+    m.players[0].meter = 100;
+    step(m, "super");
+    advance(m, 90);
+    return m;
+  }
+  const interrupted = summoned();
+  step(interrupted, "attack", "super", "attack");
+  const events = advance(interrupted, 65);
+  assert(events.some(event => event.type === "summon-interrupt"));
+  assert(!events.some(event => event.type === "hit" && event.move === "summonSwipe"));
+  assert.equal(interrupted.players[0].status.summon.charges, 2);
+  const grab = summoned();
+  step(grab, "attack", "super down", "", "guard");
+  assert(advance(grab, 55, "", "guard").some(event => event.type === "hit" && event.move === "summonGrab"));
+  assert(grab.players[1].grabbed);
+  step(grab, "attack");
+  until(grab, "hit", "edge1");
+  assert(grab.players[1].knockdown);
+  grab.players[1].hp = 0;
+  step(grab);
+  assert.equal(grab.players[0].status.summon, null);
+  assert.equal(grab.projectiles.length, 0);
+  assert(grab.nextRound());
+  assert.equal(grab.players[0].status.summon, null);
+});
+
+test("Pulse armor takes damage from an ordinary hit without taking its stun", () => {
+  const m = pair("pulse", "edge");
+  m.players[0].meter = 100;
+  step(m, "super");
+  advance(m, 83);
+  assert(m.players[0].status.armor);
+  step(m, "", "down", "attack");
+  until(m, "hit", "edge1");
+  assert.equal(m.players[0].stun, 0);
+  assert(m.players[0].hp < 210);
+});
+
+test("each fighter exposes a neutral, advancing, low, aerial, and dash command", () => {
+  for (const id of Object.keys(fighters)) {
+    const cases = [
+      ["attack", "", id + "1"],
+      ["attack", "right", id + "Front"],
+      ["attack", "down", id + "Low"],
+      ["attack", "", id + "Air"],
+      ["dash", "", id + "Dash"],
+    ];
+    for (const [key, held, expected] of cases) {
+      const m = pair(id, id, 490, 690);
+      if (expected.endsWith("Air")) {
+        step(m, "up");
+        advance(m, 3);
+      }
+      const events = step(m, key, held).concat(advance(m, 13, held));
+      assert(events.some(event => event.type === "action" && event.move === expected), expected);
+    }
+  }
+});
+
+test("fixed-step mixed controls maintain finite state for all sixteen pairings", () => {
+  for (const first of Object.keys(fighters)) {
+    for (const second of Object.keys(fighters)) {
+      const m = new Match([first, second]);
+      let state = 0x8e124c6a;
+      const random = () => ((state = Math.imul(1664525, state) + 1013904223 | 0) >>> 0) / 4294967296;
+      const names = ["left", "right", "up", "down", "guard", "attack", "skill", "dash", "super"];
+      for (let i = 0; i < 1000; i++) {
+        m.step([0, 1].map(() => ({
+          held: new Set(names.filter(() => random() < .15)),
+          pressed: new Set(names.filter(() => random() < .04)),
+        })));
+        for (const p of m.players) assert([p.x, p.y, p.hp, p.energy, p.meter].every(Number.isFinite));
+        if (m.phase === "round") m.nextRound();
+      }
+    }
+  }
+});

@@ -184,7 +184,7 @@
     line(c,index===1?'#ecac62':'#71e5ef',2,[-2,-48],[4,-47]);
     c.restore();
   }
-  function draw(canvas,match,t=0,selection=['prism','shear']) {
+  function draw(canvas,match,t=0,selection=['prism','shear'],opponentLabel='2P') {
     const c=canvas.getContext('2d');
     c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0); background(c,t);
     const players=match?.players||selection.map((id,i)=>({id,x:i===0?380:720,y:0,facing:i===0?1:-1,pose:'idle'}));
@@ -208,8 +208,7 @@
       body(c,p,match?.now??t,i); c.restore();
       if(match) {
         c.font='700 11px system-ui'; c.textAlign='center'; c.fillStyle=tint;
-        c.fillText(i===0?'1P':'2P',p.x,y-(p.pose==='down'?43:99));
-        if(p.combo>1) { c.fillStyle='#cbd9ee'; c.fillText(`${p.combo} HIT`,p.x,y-115); }
+        c.fillText(i===0?'1P':opponentLabel,p.x,y-(p.pose==='down'?43:99));
       }
       const black=p.status?.blackFlash;
       if(black && match.now <= black.closes) {

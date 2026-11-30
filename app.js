@@ -140,6 +140,7 @@
 
   function goHome() {
     match = null;
+    cpu = null;
     paused = false;
     setScreen("title");
     byId("cpu-mode").focus();
@@ -148,6 +149,7 @@
   function selectMode(next = mode) {
     mode = next;
     match = null;
+    cpu = null;
     paused = false;
     setScreen("select");
     byId("mode-label").textContent = next === "cpu" ? "挑战电脑" : "同键盘双人";
@@ -226,19 +228,14 @@
       const energy = setGauge("energy-" + side, player.energy, 100);
       energy.classList.toggle("low", player.energy < 25);
       energy.classList.toggle("flash", !!player.status?.energyFlash);
-      const combo = match.players[1 - side].combo;
-      setText(byId("status-" + side), [statusText(player), combo > 1 ? combo + " 连击" : ""].filter(Boolean).join("　"));
+      const dealtCombo = match.players[1 - side].combo;
+      setText(byId("status-" + side), [statusText(player), dealtCombo > 1 ? dealtCombo + " 连击" : ""].filter(Boolean).join("　"));
       const superMeter = setGauge("super-" + side, player.meter, 100);
       const charged = player.meter >= 100;
       superMeter.classList.toggle("ready", charged);
       const key = side === 0 ? "空格" : mode === "local" ? "小键盘 5 / ." : "";
       setText(byId("super-label-" + side), charged ? "大招就绪" + (key ? " · " + key : "") : "大招 " + Math.floor(player.meter) + "%");
     }
-  }
-
-  function resetRound() {
-    cpu = mode === "cpu" ? new CPU(difficulty) : null;
-    resumeFight();
   }
 
   function resumeFight() {
@@ -253,6 +250,7 @@
     resumeAudio();
     difficulty = document.querySelector('input[name="difficulty"]:checked').value;
     match = new Fight.Match([...selection]);
+    cpu = mode === "cpu" ? new CPU(difficulty) : null;
     paused = false;
     setScreen("fight");
     for (const [side, player] of match.players.entries()) {
@@ -261,7 +259,7 @@
       byId("name-" + side).textContent = fighter.name;
       byId("side-" + side).textContent = sideName(side);
     }
-    resetRound();
+    resumeFight();
     byId("announcement").textContent = "第 " + match.round + " 回合开始";
     if (sound) playTone(310, 0.13, 0.04);
   }
@@ -298,7 +296,7 @@
       showOverlay("第 " + match.round + " 回合", tied ? "本回合平局" : victor + " 赢得回合", reason + " · " + score, [
         [tied ? "重打回合" : "下一回合", () => {
           match.nextRound();
-          resetRound();
+          resumeFight();
           byId("announcement").textContent = "第 " + match.round + " 回合开始";
         }],
         ["返回首页", goHome]
@@ -357,7 +355,10 @@
     if (event.repeat || down === keysDown.has(event.code)) return;
     if (down) keysDown.add(event.code);
     else keysDown.delete(event.code);
-    inputQueue.push({ side, code: event.code, action: bindings[side][event.code], down, at: performance.now() });
+    const now = performance.now();
+    const eventTime = event.timeStamp;
+    const at = eventTime > 0 && eventTime <= now ? eventTime : now;
+    inputQueue.push({ side, code: event.code, action: bindings[side][event.code], down, at });
   }
 
   function resumeAudio() {
@@ -419,7 +420,7 @@
       if (match.phase !== "fight") finishRound();
     }
     updateMusic();
-    Stage.draw(stage, match, now / 1000, selection);
+    Stage.draw(stage, match, now / 1000, selection, sideName(1));
     requestAnimationFrame(frame);
   }
 
