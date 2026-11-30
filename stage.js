@@ -3,9 +3,9 @@
   const W = 1100, H = 530, FLOOR = 430;
   const looks = {
     prism: {ink:'#142535', light:'#94f4e9', hair:'#e6f4f5', skin:'#e1b5a3', trim:'#51d7cc'},
-    shear: {ink:'#f0e6d2', light:'#ff8e8c', hair:'#50413e', skin:'#b88979', trim:'#d76542'},
+    shear: {ink:'#f0e6d2', light:'#ff8e8c', hair:'#d7758c', skin:'#e4ab91', trim:'#d76542'},
     edge: {ink:'#e6edf9', light:'#a2baff', hair:'#332e48', skin:'#edcabe', trim:'#718bdf'},
-    pulse: {ink:'#633242', light:'#ffafbd', hair:'#a1655e', skin:'#a97168', trim:'#ed6159'}
+    pulse: {ink:'#3b3349', light:'#ffafbd', hair:'#ec9f9e', skin:'#d39b82', trim:'#ed6159'}
   };
   const seeded = (n) => ((Math.sin(n * 73.93) * 24527.67) % 1 + 1) % 1;
   const limit = (n, min, max) => Math.min(max, Math.max(min,n));
@@ -23,6 +23,21 @@
   function gradient(c,x,y,x2,y2,a,b) {
     const g=c.createLinearGradient(x,y,x2,y2); g.addColorStop(0,a); g.addColorStop(1,b); return g;
   }
+  function artwork(path) {
+    if (typeof Image === 'undefined') return null;
+    const image = new Image();
+    image.src = path;
+    return image;
+  }
+  const stationArt = artwork('assets/station.png');
+  const portraitArt = artwork('assets/fighter-lineup.png');
+  // Head-and-shoulders crops from the upper row of the supplied 1672 × 941 artwork.
+  const portraits = {
+    prism: [93, 62, 249],
+    shear: [518, 75, 258],
+    edge: [944, 168, 241],
+    pulse: [1335, 230, 267]
+  };
   function builtStation(c) {
     c.fillStyle=gradient(c,0,0,0,H,'#101521','#25344a'); c.fillRect(0,0,W,H);
     c.fillStyle=gradient(c,0,110,0,390,'#192337','#424556'); c.fillRect(0,110,W,240);
@@ -73,13 +88,21 @@
   }
   let backdrop;
   function background(c,t) {
-    if (!backdrop) {
-      backdrop=document.createElement('canvas'); backdrop.width=W; backdrop.height=H;
-      builtStation(backdrop.getContext('2d'));
+    if (stationArt?.naturalWidth) {
+      const scale=Math.max(W/stationArt.naturalWidth,H/stationArt.naturalHeight);
+      const width=stationArt.naturalWidth*scale, height=stationArt.naturalHeight*scale;
+      // Keep the artwork's yellow platform line under the fighters' feet.
+      const top=limit(FLOOR-height*765/941,H-height,0);
+      c.drawImage(stationArt,(W-width)/2,top,width,height);
+    } else {
+      if (!backdrop) {
+        backdrop=document.createElement('canvas'); backdrop.width=W; backdrop.height=H;
+        builtStation(backdrop.getContext('2d'));
+      }
+      c.drawImage(backdrop,0,0);
+      line(c,'#e9b861',2,[32,FLOOR+4],[1068,FLOOR+4]);
+      for (let x=35;x<1065;x+=52) line(c,'#c0915060',2,[x,FLOOR+8],[x+26,FLOOR+8]);
     }
-    c.drawImage(backdrop,0,0);
-    line(c,'#e9b861',2,[32,FLOOR+4],[1068,FLOOR+4]);
-    for (let x=35;x<1065;x+=52) line(c,'#c0915060',2,[x,FLOOR+8],[x+26,FLOOR+8]);
     for(let i=0;i<117;i++) {
       const x=((seeded(i+18)*W*1.2-t*(27+seeded(i+14)*38))%(W+120)+W+120)%(W+120)-45;
       const y=(seeded(i+70)*H+t*(205+seeded(i+6)*240))%H;
@@ -93,13 +116,12 @@
     if(id==='prism') {
       poly(c,p.hair,[-10,-70],[-10,-80],[-4,-85],[4,-88],[10,-82],[9,-77],[3,-77],[3,-83],[-4,-78],[-6,-70]);
       line(c,'#111624',3,[-3,-74],[9,-73]);
-      line(c,p.light,1.1,[2,-74],[9,-73]);
+      line(c,'#4b627a',.9,[-3,-75],[9,-74]);
       line(c,p.light,1.3,[-9,-75],[-9,-69],[-5,-65]);
     } else if(id==='shear') {
-      disc(c,-8,-82,5,6,p.hair);
-      poly(c,p.hair,[-8,-70],[-10,-81],[-4,-85],[5,-84],[11,-78],[3,-79],[-2,-75]);
-      line(c,'#211c29',1.2,[5,-72],[9,-73]);
-      line(c,p.light,1,[-6,-72],[-7,-67]);
+      poly(c,p.hair,[-10,-74],[-14,-80],[-10,-83],[-12,-87],[-4,-85],[2,-89],[10,-83],[10,-78],[2,-79],[-4,-76]);
+      line(c,'#211c29',1.1,[1,-79],[3,-75],[9,-73]);
+      line(c,'#211c29',1.1,[-4,-73],[-2,-69],[7,-68]);
     } else if(id==='edge') {
       poly(c,p.hair,[-12,-68],[-10,-82],[-4,-86],[7,-84],[11,-77],[0,-78],[-4,-71],[-2,-62]);
       line(c,'#24202f',1.2,[5,-73],[9,-74]);
@@ -169,12 +191,23 @@
     const el=[12+wind*10,-49];
     let hand=guard?[18,-66]:hit?[-13,-46]:[21+wind*20,raised?-63:-55];
     if(dive) hand=[22+wind*12,-43+wind*9];
+    if(action?.id==='prism3'||action?.id==='prismSuper') hand=[24+wind*25,-55-wind*19];
+    if(action?.id==='diagonal') hand=[19+wind*19,-67-wind*22];
     if(isDraw&&action.phase==='startup') hand=[-8,-37];
     if(f.id==='edge'&&!action&&!guard&&!hit) hand=[18,-42];
     const backHand=guard||f.id==='pulse'?[12,-54]:[-12+wind*10,-46];
     line(c,'#121724',7,shoulder,[-12,-49],backHand); line(c,p.ink,4.5,shoulder,[-12,-49],backHand);
     line(c,'#10131d',8,shoulder,el,hand); line(c,p.ink,5.1,shoulder,el,hand);
+    if(f.id==='shear') {
+      line(c,'#2c2732',1.6,[el[0]+3,el[1]-2],[el[0]+3,el[1]+2]);
+      line(c,'#2c2732',1.6,[hand[0]-5,hand[1]-3],[hand[0]-4,hand[1]+2]);
+    }
     disc(c,...hand,f.id==='pulse'?5:3.7,3.7,p.skin);
+    if(action?.phase==='startup'&&(action.id==='prism3'||action.id==='prismSuper')) {
+      const red=action.id==='prism3', radius=4+action.age/action.startup*6;
+      disc(c,hand[0]+4,hand[1],radius,radius,red?'#ff718185':'#b894ff8c');
+      disc(c,hand[0]+4,hand[1],radius*.48,radius*.48,red?'#ffc4cb':'#ead5ff');
+    }
     if(f.id==='edge') {
       const tip=isDraw&&action.phase==='startup'?[-45,-29]:
         guard?[30,-90]:wind>.2?[72,-51+wind*14]:[49,-18];
@@ -284,6 +317,14 @@
   }
   function portrait(canvas,id) {
     const c=canvas.getContext('2d'), w=canvas.width, h=canvas.height, p=looks[id]||looks.prism;
+    const original = portraitArt;
+    if (original?.naturalWidth) {
+      const [x,y,size]=portraits[id]||portraits.prism;
+      c.clearRect(0,0,w,h);
+      c.drawImage(original,x,y,size,size,0,0,w,h);
+      return;
+    }
+    if (original && !original.complete) original.addEventListener('load', () => portrait(canvas,id), {once:true});
     c.clearRect(0,0,w,h); c.fillStyle=gradient(c,0,0,w,h,p.ink,'#111b2b'); c.fillRect(0,0,w,h);
     c.fillStyle=p.trim+'35';
     for(let i=0;i<4;i++) poly(c,p.trim+'22',[w*.39+i*w*.15,0],[w*.46+i*w*.15,0],[w*.12+i*w*.15,h],[w*.05+i*w*.15,h]);

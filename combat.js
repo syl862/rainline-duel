@@ -15,10 +15,10 @@
   });
 
   const fighters = Object.freeze({
-    prism: { name: "棱镜", role: "中距离控制 · 瞬移浮空", color: "#73eaf2", hp: 190, speed: 232 },
-    shear: { name: "断弦", role: "中远距离压制 · 斩线封位", color: "#ff707f", hp: 200, speed: 220 },
-    edge: { name: "寻锋", role: "剑尖牵制 · 影卫夹击", color: "#8ba8ff", hp: 195, speed: 230 },
-    pulse: { name: "脉冲", role: "贴身快攻 · 节奏震击", color: "#ff986c", hp: 210, speed: 264 },
+    prism: { name: "五条悟", role: "中距离控制 · 瞬移浮空", color: "#73eaf2", hp: 190, speed: 232 },
+    shear: { name: "两面宿傩", role: "中远距离压制 · 斩线封位", color: "#ff707f", hp: 200, speed: 220 },
+    edge: { name: "乙骨忧太", role: "剑尖牵制 · 里香夹击", color: "#8ba8ff", hp: 195, speed: 230 },
+    pulse: { name: "虎杖悠仁", role: "贴身快攻 · 节奏黑闪", color: "#ff986c", hp: 210, speed: 264 },
   });
 
   function move(name, startup, active, recovery, damage, range, extra = {}) {
@@ -28,14 +28,14 @@
   const moves = {
     prism1: move("映掌", 0.075, 0.085, 0.18, 9, 81),
     prism2: move("折肘", 0.09, 0.085, 0.20, 11, 87),
-    prism3: move("折光爆", 0.125, 0.10, 0.29, 15, 94, { cost: 24, launch: 510, push: 23, stun: 0.59 }),
+    prism3: move("赫", 0.125, 0.10, 0.29, 15, 94, { cost: 24, launch: 510, push: 23, stun: 0.59 }),
     prismFront: move("滑掌", 0.13, 0.10, 0.27, 10, 85, { stride: 320 }),
     prismLow: move("绊扫", 0.13, 0.10, 0.26, 11, 84, { level: "low", maxY: 25 }),
     prismAir: move("坠掌", 0.095, 0.13, 0.19, 11, 88, { level: "overhead" }),
-    prismDash: move("折跃", 0.05, 0.055, 0.125, 0, 0, { dash: "blink", distance: 150, cost: 16, dashCooldown: 0.55, invuln: [0.028, 0.118] }),
-    pull: move("引光", 0.11, 0.10, 0.21, 8, 239, { cost: 18, cooldown: 0.8, pull: true, stun: 0.43, maxY: 124, push: 0 }),
-    dive: move("坠光", 0.075, 0.34, 0.21, 9, 94, { cost: 18, cooldown: 0.8, dive: true, level: "overhead", down: 0.46, stun: 0.47 }),
-    prismSuper: move("双重棱爆", 0.65, 0.04, 0.33, 26, 0, { super: true, projectile: "beam" }),
+    prismDash: move("瞬移", 0.05, 0.055, 0.125, 0, 0, { dash: "blink", distance: 150, cost: 16, dashCooldown: 0.55, invuln: [0.028, 0.118] }),
+    pull: move("苍·牵引", 0.11, 0.10, 0.21, 8, 239, { cost: 18, cooldown: 0.8, pull: true, stun: 0.43, maxY: 124, push: 0 }),
+    dive: move("苍·下砸", 0.075, 0.34, 0.21, 9, 94, { cost: 18, cooldown: 0.8, dive: true, level: "overhead", down: 0.46, stun: 0.47 }),
+    prismSuper: move("虚式「茈」", 0.65, 0.04, 0.33, 26, 0, { super: true, projectile: "beam" }),
 
     shear1: move("平掌", 0.09, 0.085, 0.18, 9, 84),
     shear2: move("截肘", 0.10, 0.085, 0.21, 10, 87),
@@ -47,9 +47,9 @@
     shearLow: move("扫弦", 0.14, 0.095, 0.26, 10, 83, { level: "low", maxY: 25 }),
     shearAir: move("压弦", 0.105, 0.13, 0.24, 10, 87, { level: "overhead" }),
     shearDash: move("掠步", 0.025, 0.15, 0.13, 0, 0, { dash: "step", stride: 660, cost: 10, dashCooldown: 0.5 }),
-    wave: move("横弦波", 0.13, 0.025, 0.23, 12, 0, { cost: 14, cooldown: 0.63, projectile: "wave" }),
-    diagonal: move("落弦", 0.13, 0.025, 0.25, 15, 0, { cost: 19, cooldown: 0.66, line: true, stun: 0.34 }),
-    shearSuper: move("万弦场", 0.75, 0.04, 0.23, 0, 0, { super: true, status: "field", duration: 8 }),
+    wave: move("横斩", 0.13, 0.025, 0.23, 12, 0, { cost: 14, cooldown: 0.63, projectile: "wave" }),
+    diagonal: move("延迟斜斩", 0.13, 0.025, 0.25, 15, 0, { cost: 19, cooldown: 0.66, line: true, stun: 0.34 }),
+    shearSuper: move("伏魔御厨子", 0.75, 0.04, 0.23, 0, 0, { super: true, status: "field", duration: 8 }),
 
     edge1: move("横锋", 0.09, 0.105, 0.18, 10, 122),
     edge2: move("回锋", 0.105, 0.095, 0.20, 11, 114),
@@ -60,11 +60,11 @@
     edgeDash: move("寻位步", 0.025, 0.15, 0.13, 0, 0, { dash: "step", stride: 615, cost: 10, dashCooldown: 0.52 }),
     drawFront: move("踏步出鞘", 0.17, 0.10, 0.30, 16, 133, { cost: 18, stride: 325, push: 66 }),
     drawBack: move("撤步出鞘", 0.17, 0.10, 0.28, 15, 153, { cost: 18, stride: -245, push: 35 }),
-    enhance: move("淬锋", 0.18, 0.04, 0.19, 0, 0, { cost: 16, cooldown: 0.8, status: "upgrade", duration: 5 }),
-    echo: move("澄蓝回响", 0.09, 0.09, 0.18, 10, 161, { cost: 12, cooldown: 0.44, echo: true, stun: 0.36, push: 0, maxY: 32 }),
-    edgeSuper: move("影卫同行", 0.44, 0.04, 0.24, 0, 0, { super: true, status: "summon", duration: 8 }),
-    summonSwipe: move("影卫挥击", 0.45, 0.13, 0.18, 13, 184, { stun: 0.37, maxY: 104, super: true }),
-    summonGrab: move("影卫拘束", 0.31, 0.075, 0.19, 5, 101, { stun: 0.50, maxY: 8, grab: true, super: true }),
+    enhance: move("咒力强化", 0.18, 0.04, 0.19, 0, 0, { cost: 16, cooldown: 0.8, status: "upgrade", duration: 5 }),
+    echo: move("咒力回响", 0.09, 0.09, 0.18, 10, 161, { cost: 12, cooldown: 0.44, echo: true, stun: 0.36, push: 0, maxY: 32 }),
+    edgeSuper: move("召唤里香", 0.44, 0.04, 0.24, 0, 0, { super: true, status: "summon", duration: 8 }),
+    summonSwipe: move("里香挥击", 0.45, 0.13, 0.18, 13, 184, { stun: 0.37, maxY: 104, super: true }),
+    summonGrab: move("里香抓取", 0.31, 0.075, 0.19, 5, 101, { stun: 0.50, maxY: 8, grab: true, super: true }),
 
     pulse1: move("点拳", 0.055, 0.077, 0.15, 8, 74),
     pulse2: move("摆拳", 0.072, 0.08, 0.17, 10, 81),
@@ -73,9 +73,9 @@
     pulseLow: move("贴地扫", 0.115, 0.095, 0.27, 11, 76, { level: "low", maxY: 25, down: 0.43 }),
     pulseAir: move("下砸拳", 0.085, 0.135, 0.18, 11, 82, { level: "overhead", airDown: true }),
     pulseDash: move("短闪", 0.025, 0.15, 0.13, 0, 0, { dash: "step", stride: 770, dashCooldown: 0.46, invuln: [0.065, 0.14] }),
-    delayedPunch: move("重拍拳", 0.095, 0.09, 0.23, 10, 87, { cost: 16, cooldown: 0.66, delayed: true, stun: 0.31 }),
+    delayedPunch: move("逕庭拳", 0.095, 0.09, 0.23, 10, 87, { cost: 16, cooldown: 0.66, delayed: true, stun: 0.31 }),
     groundPunch: move("踏地重拳", 0.18, 0.105, 0.34, 15, 96, { cost: 20, cooldown: 0.72, down: 0.53, stun: 0.48 }),
-    pulseSuper: move("共振强身", 0.47, 0.04, 0.19, 0, 0, { super: true, status: "armor", duration: 6 }),
+    pulseSuper: move("霸体强化", 0.47, 0.04, 0.19, 0, 0, { super: true, status: "armor", duration: 6 }),
   };
 
   const epsilon = 1e-8;

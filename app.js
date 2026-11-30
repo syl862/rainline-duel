@@ -9,10 +9,10 @@
   const selection = ["prism", "shear"];
   const fighterIds = ["prism", "shear", "edge", "pulse"];
   const descriptions = {
-    prism: "牵引、换边和浮空追击",
-    shear: "横向发波与延迟斜斩",
-    edge: "剑尖牵制、强化和协战",
-    pulse: "贴身快攻和节奏追击"
+    prism: "苍·牵引、瞬移和赫浮空",
+    shear: "横斩与延迟斜斩",
+    edge: "剑尖牵制与里香协攻",
+    pulse: "逕庭拳与节奏黑闪"
   };
   const bindings = [
     {
@@ -201,11 +201,11 @@
     const pieces = [];
     if (status.exhausted) pieces.push("咒力耗尽");
     else if (player.energy < 25) pieces.push("⚠ 低咒力");
-    if (player.id === "prism" && status.infinityReady) pieces.push("护幕可用");
+    if (player.id === "prism" && status.infinityReady) pieces.push("无下限可用");
     if (status.fieldFinish > 0) pieces.push("领域 3/3 · 追斩");
     else if (status.field > 0) pieces.push("领域 " + (status.fieldHits ?? 0) + "/3 · " + Math.ceil(status.field) + " 秒");
     if (status.upgrade > 0) pieces.push("剑刃强化 " + Math.ceil(status.upgrade) + " 秒");
-    if (status.summon) pieces.push("影卫余 " + status.summon.charges + " 次 · " + Math.ceil(status.summon.remaining) + " 秒");
+    if (status.summon) pieces.push("里香余 " + status.summon.charges + " 次 · " + Math.ceil(status.summon.remaining) + " 秒");
     if (status.armor > 0) pieces.push("霸体 " + Math.ceil(status.armor) + " 秒");
     const flash = status.blackFlashResult;
     if (status.blackFlash && !status.blackFlash.checked && match.now >= status.blackFlash.opens && match.now <= status.blackFlash.closes) {
