@@ -7,6 +7,7 @@
     floor: 430, width: 1100, height: 530, maxEnergy: 100, maxMeter: 100,
     rechargeDelay: 0.6, rechargeRate: 20, lowEnergy: 25, exhaustTime: 0.9,
     throwGrace: 0.16, inputBuffer: 0.14, actionBuffer: 0.24, superBuffer: 0.34, chord: 0.08, gravity: 1550,
+    wakeGrace: 0.10, bodyGap: 39, dashCrossTime: 0.10,
     startingMeter: 20, meterOnHit: 185, meterOnDamage: 90,
     flashOpen: 0.09, flashClose: 0.16, comboScales: [1, 0.84, 0.72, 0.62, 0.54, 0.47, 0.42],
     prismShieldCost: 18, prismShieldInterval: 2.5, prismBurstDelay: 0.45,
@@ -91,6 +92,7 @@
       id, index, x: index ? 705 : 395, y: 0, vy: 0, vx: 0, facing: index ? -1 : 1,
       hp: fighters[id].hp, maxHP: fighters[id].hp, energy: 100, meter: config.startingMeter, pose: "idle",
       action: null, stun: 0, blockstun: 0, knockdown: 0, rise: 0, landDown: 0,
+      wakeReady: false, wakeProtection: 0,
       combo: 0, pulled: false, bounced: false, prismFinish: false, flashes: 0, grabbed: false,
       buffer: new Map(), wake: new Map(), previous: new Set(), lastContact: -1, markOwner: null,
       spentAt: -10, abilityAt: 0, dashAt: 0, shieldAt: 0, emptyPending: false, summonArmed: false,
@@ -122,6 +124,7 @@
       this.projectiles = [];
       this.pending = [];
       this.hitstop = 0;
+      this.dashCross = null;
     }
 
     nextRound() {
@@ -165,11 +168,12 @@
       }
 
       const impacts = [];
+      const origins = this.players.map(p => p.x);
       for (const p of this.players) {
         this.advance(p);
         this.advanceSummon(p);
       }
-      this.separate();
+      if (!this.resolveDashCross(origins)) this.separate();
       for (const p of this.players) {
         const opponent = this.players[1 - p.index];
         p.facing = towards(p.x, opponent.x) || p.facing;
@@ -209,10 +213,13 @@
     updatePlayer(p) {
       const dt = config.step;
       const s = p.status;
-      for (const key of ["stun", "blockstun", "rise"]) p[key] = Math.max(0, p[key] - dt);
+      for (const key of ["stun", "blockstun", "rise", "wakeProtection"]) p[key] = Math.max(0, p[key] - dt);
       if (p.knockdown > 0) {
         p.knockdown = Math.max(0, p.knockdown - dt);
-        if (p.knockdown <= epsilon) p.rise = config.throwGrace;
+        if (p.knockdown <= epsilon) {
+          p.rise = config.throwGrace;
+          p.wakeReady = true;
+        }
       }
       if (!p.stun && !p.knockdown && !p.landDown && !p.landBounce && !p.grabbed) {
         p.combo = 0;
@@ -262,6 +269,10 @@
       }
       const disabled = p.knockdown || p.rise || p.landDown || p.stun || s.exhausted || p.emptyPending && !p.action;
       if (disabled) return;
+      if (p.wakeReady) {
+        p.wakeReady = false;
+        p.wakeProtection = config.wakeGrace;
+      }
       if (p.wake.size) {
         for (const key of ["up", "dash"]) {
           if (p.wake.has(key) && !b.has(key)) b.set(key, { ...p.wake.get(key), time: this.now });
@@ -425,6 +436,7 @@
         phase: "startup", facing, sharpened, fromY: p.y,
       };
       p.action = action;
+      if (!m.dash) p.wakeProtection = 0;
       p.linkId = "";
       p.linkUntil = 0;
       this.emit(m.super ? "super" : "action", p, { move: id, name: m.name });
@@ -443,15 +455,54 @@
       }
     }
 
+    resolveDashCross(origins) {
+      const [first, second] = this.players;
+      const gap = config.bodyGap;
+      let cross = this.dashCross;
+      if (cross && cross.dashers.some(([p, action]) => p.action !== action)) {
+        this.dashCross = null;
+        return false;
+      }
+      if (!cross) {
+        if (Math.abs(first.y - second.y) > 63) return false;
+        const dashers = this.players.flatMap((p, i) => {
+          const a = p.action, other = this.players[1 - i];
+          const moving = a?.dash === "step" && a.phase === "active" || a?.dash === "blink" && a.newlyActive;
+          const approaches = moving && !a.crossed && (origins[1 - i] - origins[i]) * a.facing >= 0 &&
+            (other.x - p.x) * a.facing <= gap;
+          return approaches ? [[p, a]] : [];
+        });
+        if (!dashers.length) return false;
+        cross = this.dashCross = { dashers, origins, elapsed: 0 };
+        for (const [, action] of dashers) action.crossed = true;
+      }
+      const [[p, action]] = cross.dashers;
+      const other = this.players[1 - p.index], dir = action.facing;
+      cross.elapsed += config.step;
+      const instant = cross.dashers.some(([, a]) => a.dash === "blink");
+      const t = instant ? 1 : Math.min(1, cross.elapsed / config.dashCrossTime);
+      const eased = t * t * (3 - 2 * t);
+      const both = cross.dashers.length === 2;
+      const destination = clamp(both ? cross.origins[other.index] : other.x + dir * gap,
+        config.minX + (dir < 0 ? 0 : gap), config.maxX - (dir < 0 ? gap : 0));
+      const otherDestination = dir > 0 ? Math.min(both ? cross.origins[p.index] : other.x, destination - gap) :
+        Math.max(both ? cross.origins[p.index] : other.x, destination + gap);
+      p.x = cross.origins[p.index] + (destination - cross.origins[p.index]) * eased;
+      if (both) other.x = cross.origins[other.index] + (otherDestination - cross.origins[other.index]) * eased;
+      else if (t === 1) other.x = otherDestination;
+      if (t === 1) this.dashCross = null;
+      return true;
+    }
+
     separate() {
       const [left, right] = this.players[0].x <= this.players[1].x ?
         this.players : [this.players[1], this.players[0]];
       if (Math.abs(left.y - right.y) > 63) return;
-      const separation = 39 - (right.x - left.x);
+      const gap = config.bodyGap, separation = gap - (right.x - left.x);
       if (separation <= 0) return;
       const center = (left.x + right.x) / 2;
-      left.x = clamp(center - 19.5, config.minX, config.maxX - 39);
-      right.x = left.x + 39;
+      left.x = clamp(center - gap / 2, config.minX, config.maxX - gap);
+      right.x = left.x + gap;
     }
 
     advance(p) {
@@ -487,7 +538,7 @@
       const nowActive = a.age + epsilon >= a.startup;
       a.phase = !nowActive ? "startup" : a.age < a.startup + a.active - epsilon ? "active" : "recovery";
       a.newlyActive = nowActive && lastAge < a.startup - epsilon;
-      if (a.stride && (a.dash ? a.phase === "active" : a.phase !== "recovery")) {
+      if (a.stride && (a.dash ? a.phase === "active" && !a.crossed : a.phase !== "recovery")) {
         p.x = clamp(p.x + a.facing * a.stride * dt * (a.dash ? 1 : a.phase === "startup" ? 1 : .32), config.minX, config.maxX);
       }
       if (a.dash === "blink" && a.newlyActive) {
@@ -706,7 +757,7 @@
     }
     invulnerable(p) {
       const span = p.action?.invuln;
-      return p.knockdown || p.rise || (span && p.action.phase !== "recovery" &&
+      return p.knockdown || p.rise || p.wakeProtection > epsilon || (span && p.action.phase !== "recovery" &&
         p.action.age >= span[0] - epsilon && p.action.age <= span[1] + epsilon);
     }
 

@@ -75,6 +75,51 @@ test("every fighter can buffer its ground skill during the opening normal", () =
   }
 });
 
+test("every K dash crosses a grounded defender, including at either wall", () => {
+  for (const id of Object.keys(fighters)) {
+    for (const direction of [1, -1]) {
+      for (const wall of [false, true]) {
+        const target = wall ? (direction > 0 ? config.maxX : config.minX) : 550;
+        const m = pair(id, "edge", target - direction * 52, target);
+        step(m, "dash", direction > 0 ? "right" : "left");
+        advance(m, 48);
+        const [p, other] = m.players;
+        assert((p.x - other.x) * direction >= config.bodyGap - 1e-7, id + " cross");
+        assert(p.x >= config.minX && p.x <= config.maxX, id + " bounds");
+        if (wall) assert.equal(p.x, target);
+        assert.equal(p.facing, -direction);
+      }
+    }
+  }
+  const simultaneous = pair("pulse", "shear", 500, 550);
+  step(simultaneous, "dash", "right", "dash", "left");
+  advance(simultaneous, 48);
+  assert(simultaneous.players[0].x > simultaneous.players[1].x);
+});
+
+test("a strike timed on the first actionable wake frame misses, and wake attack forfeits protection", () => {
+  for (const attackingOnWake of [false, true]) {
+    const m = pair("edge", "pulse");
+    const [p, attacker] = m.players;
+    p.knockdown = config.step;
+    step(m);
+    while (p.rise > config.step + 1e-7) step(m);
+    m.startAction(attacker, "pulse1", -1);
+    attacker.action.age = attacker.action.startup - config.step;
+    step(m, attackingOnWake ? "attack" : "");
+    if (attackingOnWake) {
+      assert.equal(p.wakeProtection, 0);
+      assert(p.hp < p.maxHP);
+    } else {
+      assert.equal(p.hp, p.maxHP);
+      assert(p.wakeProtection > 0);
+      advance(m, 30);
+      assert.equal(p.wakeProtection, 0);
+      assert(p.hp < p.maxHP || !m.invulnerable(p));
+    }
+  }
+});
+
 test("timeout percentage ties replay a round; first to two wins completes the match", () => {
   const m = new Match(["prism", "pulse"]);
   m.players[0].hp = 95;
