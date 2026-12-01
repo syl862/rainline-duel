@@ -63,6 +63,18 @@
           this.crouch=(source.move||source).level==='low';
         }
       }
+      if(match.clutch?.target===me) {
+        if(this.clutch!==match.clutch) {
+          this.clutch=match.clutch;
+          this.techAt=now+(this.normal?.06:.10);
+          this.tech=this.random()<(this.normal?.62:.23);
+        }
+        if(this.tech&&now>=this.techAt) {
+          pressed.add('grab');
+          this.tech=false;
+        }
+        return input;
+      }
       if(now<this.guardUntil&&!pressed.size) {
         held.add('guard');
         if(this.crouch) held.add('down');
@@ -84,8 +96,26 @@
         this.crouch=false;
         if(me.meter>=100&&(!me.action)&&rate<.55) {
           pressed.add('super');
-        } else if(me.id==='edge'&&me.status?.summon&&gap<180&&rate<.21) {
-          held.add('super'); pressed.add('attack'); this.crouch=rate<.07;
+        } else if(me.id==='edge'&&me.status.summon&&rate<.30) {
+          const partner=me.status.summon;
+          const reach=Math.abs(partner.x-opponent.x);
+          if(reach>184&&gap<145) {
+            this.direction=backward;
+            pressed.add('assist');
+          } else if(partner.charges&&!partner.action&&now>=partner.readyAt-.20&&reach<=184&&opponent.y<=146) {
+            this.crouch=reach<=101&&match.throwable(opponent)&&rate<.13;
+            this.direction=null;
+            pressed.add('assist');
+          }
+        } else if(!me.action&&!me.y&&opponent.y>18&&opponent.y<145&&gap<range+5&&rate<(this.normal?.63:.32)) {
+          this.direction=backward;
+          pressed.add('skill');
+        } else if(!me.action&&!me.y&&gap<=60&&opponent.guarding&&rate<(this.normal?.58:.28)) {
+          this.direction=null;
+          pressed.add('grab');
+        } else if(!me.action&&me.y>22&&gap<range&&rate<(this.normal?.70:.36)) {
+          this.crouch=true;
+          pressed.add('attack');
         } else if(me.id==='shear'&&gap>125&&me.energy>=20&&rate<.53) {
           pressed.add('skill'); this.crouch=rate<.28; this.direction=null;
         } else if(me.id==='prism'&&gap>range&&gap<365&&me.energy>=18&&rate<.40) {

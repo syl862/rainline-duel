@@ -17,20 +17,20 @@
   const bindings = [
     {
       KeyA: "left", KeyD: "right", KeyW: "up", KeyS: "down",
-      KeyJ: "attack", KeyK: "dash", KeyU: "skill", KeyI: "guard", Space: "super", KeyX: "super"
+      KeyJ: "attack", KeyK: "dash", KeyU: "skill", KeyI: "guard", KeyH: "grab", KeyL: "assist", Space: "super", KeyX: "super"
     },
     {
       ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
-      Numpad1: "attack", Numpad2: "dash", Numpad4: "skill", Numpad0: "guard", Numpad5: "super",
-      KeyN: "attack", KeyM: "dash", Comma: "skill", ShiftRight: "guard", Period: "super"
+      Numpad1: "attack", Numpad2: "dash", Numpad4: "skill", Numpad0: "guard", Numpad5: "super", Numpad3: "grab", Numpad6: "assist",
+      KeyN: "attack", KeyM: "dash", Comma: "skill", ShiftRight: "guard", Period: "super", Slash: "grab", Semicolon: "assist"
     }
   ];
   const keyGuide = [
-    ["1P", ["A / D", "W / S", "J", "K", "U", "I", "空格 / X"]],
-    ["2P 小键盘", ["← / →", "↑ / ↓", "1", "2", "4", "0", "5"]],
-    ["2P 无小键盘", ["← / →", "↑ / ↓", "N", "M", ",", "右 Shift", "."]]
+    ["1P", ["A / D", "W / S", "J", "K", "U", "I", "空格 / X", "H", "L"]],
+    ["2P 小键盘", ["← / →", "↑ / ↓", "1", "2", "4", "0", "5", "3", "6"]],
+    ["2P 无小键盘", ["← / →", "↑ / ↓", "N", "M", ",", "右 Shift", ".", "/", ";"]]
   ];
-  const keyLabels = ["移动", "跳 / 蹲", "普攻", "位移", "技能", "防御", "大招"];
+  const keyLabels = ["移动", "跳 / 蹲", "普攻", "位移", "技能", "防御", "大招", "抓取 / 拆投", "里香"];
   const stepMs = 1000 * Fight.config.step;
   const keysDown = new Set();
   const appliedKeys = [new Map(), new Map()];
@@ -118,6 +118,9 @@
       }
       guide.append(row);
     }
+    const tips = document.createElement("p");
+    tips.textContent = "后＋技能 对空　空中下＋普攻 砸地　里香在场时，协同键挥击，下＋协同键抓取，后＋协同键召回";
+    guide.append(tips);
   }
 
   function clearInput() {
@@ -205,7 +208,18 @@
     if (status.fieldFinish > 0) pieces.push("领域 3/3 · 追斩");
     else if (status.field > 0) pieces.push("领域 " + (status.fieldHits ?? 0) + "/3 · " + Math.ceil(status.field) + " 秒");
     if (status.upgrade > 0) pieces.push("剑刃强化 " + Math.ceil(status.upgrade) + " 秒");
-    if (status.summon) pieces.push("里香余 " + status.summon.charges + " 次 · " + Math.ceil(status.summon.remaining) + " 秒");
+    if (status.summon) {
+      const summon = status.summon;
+      const opponent = match.players[1 - player.index];
+      const recovery = summon.readyAt - match.now;
+      const state = summon.queued ? "指令已排队" :
+        summon.action ? (summon.action.id === "summonGrab" ? "抓取中" : "挥击中") :
+        summon.interrupted > 0 ? "被打断" :
+        !summon.charges ? "次数耗尽" :
+        summon.rejectedUntil > match.now || Math.abs(opponent.x - summon.x) > 184 || opponent.y > 146 ? "目标不在判定内" :
+        recovery > 0 ? "冷却 " + recovery.toFixed(1) + " 秒" : "协同就绪";
+      pieces.push("里香 " + state + " · " + summon.charges + " 次 · " + Math.ceil(summon.remaining) + " 秒");
+    }
     if (status.armor > 0) pieces.push("霸体 " + Math.ceil(status.armor) + " 秒");
     const flash = status.blackFlashResult;
     if (status.blackFlash && !status.blackFlash.checked && match.now >= status.blackFlash.opens && match.now <= status.blackFlash.closes) {

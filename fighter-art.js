@@ -39,6 +39,8 @@
   };
   // Each gesture specifies the lead wrist at windup and extension, and the body/feet shift at extension.
   const gestures = {
+    grapple:[[3,-48],[49,-54],14,8], rising:[[-2,-43],[44,-105],9,-8],
+    axe:[[10,-109],[42,-15],12,15],
     jab:[[5,-65],[48,-65],6,0], cross:[[-12,-57],[55,-67],9,2],
     upper:[[12,-36],[34,-105],6,-5], lunge:[[-17,-49],[63,-65],12,6],
     palm:[[8,-75],[45,-76],5,1], stepPalm:[[-4,-70],[56,-73],10,3],
@@ -49,6 +51,49 @@
     slash:[[-15,-93],[57,-58],8,3], backswing:[[33,-26],[56,-84],4,1],
     thrust:[[-9,-58],[65,-63],10,3], draw:[[-19,-50],[56,-68],8,3],
     low:[[1,-43],[51,-31],6,17], kick:[[11,-58],[17,-56],0,19]
+  };
+  // Each keyframe sets hips, shoulder, wrists and planted feet.
+  const authored = {
+    edge1:[
+      [[-8,-45],[-1,-76],[7,-67],[-16,-57],[26,0],[-26,0]],
+      [[5,-44],[22,-72],[49,-66],[2,-54],[36,0],[-25,0]],
+      [[8,-43],[24,-69],[54,-49],[3,-54],[36,0],[-25,0]],
+    ],
+    edge2:[
+      [[6,-40],[14,-63],[24,-31],[5,-48],[32,0],[-27,0]],
+      [[5,-45],[18,-75],[53,-75],[-4,-57],[34,0],[-24,0]],
+      [[3,-46],[13,-77],[44,-84],[-8,-61],[34,0],[-24,0]],
+    ],
+    edge3:[
+      [[-4,-35],[2,-59],[14,-33],[-13,-42],[27,0],[-31,0]],
+      [[11,-46],[25,-79],[49,-87],[9,-52],[40,0],[-26,0]],
+      [[12,-48],[19,-80],[37,-106],[3,-55],[40,0],[-26,0]],
+    ],
+    edgeFront:[
+      [[-9,-41],[-5,-70],[3,-58],[-19,-50],[30,0],[-33,0]],
+      [[10,-43],[30,-71],[65,-62],[5,-53],[43,0],[-25,0]],
+      [[12,-43],[31,-68],[64,-60],[9,-52],[43,0],[-25,0]],
+    ],
+    pulse1:[
+      [[-5,-40],[7,-64],[26,-59],[12,-55],[26,0],[-24,0]],
+      [[2,-42],[20,-68],[57,-66],[17,-57],[31,0],[-24,0]],
+      [[4,-41],[17,-66],[38,-62],[14,-57],[31,0],[-24,0]],
+    ],
+    pulse2:[
+      [[-7,-39],[3,-66],[27,-58],[-13,-51],[27,0],[-27,0]],
+      [[9,-43],[29,-69],[20,-62],[58,-65],[35,0],[-23,0]],
+      [[11,-42],[24,-66],[18,-60],[47,-61],[35,0],[-23,0]],
+    ],
+    pulse3:[
+      [[-5,-31],[4,-55],[18,-31],[13,-49],[24,0],[-24,0]],
+      [[8,-45],[22,-72],[45,-85],[16,-54],[35,0],[-21,0]],
+      [[10,-47],[17,-76],[35,-108],[14,-60],[35,0],[-21,-2]],
+    ],
+    pulseFront:[
+      [[-8,-34],[3,-57],[23,-53],[-13,-46],[28,0],[-31,0]],
+      [[13,-40],[34,-64],[21,-57],[65,-60],[44,0],[-22,-3]],
+      [[16,-40],[31,-65],[21,-59],[50,-56],[44,0],[-23,0]],
+    ]
   };
   const TAU=Math.PI*2;
   const walks={
@@ -131,6 +176,10 @@
       return low?[[-8,-24],[4,-46],[28,-52],[17,-41],[28,0],[-23,0]]:
         [[-8,-49],[-4,-76],[20,-83],[13,-65],[19,0],[-24,0]];
     }
+    if(f.clutched){
+      if(f.action?.normalThrow)return [[7,-39],[23,-64],[51,-55],[44,-44],[35,0],[-22,0]];
+      return [[-7,-38],[-20,-60],[-34,-50],[-27,-37],[20,0],[-24,0]];
+    }
     if(pose==='hit')return [[-11,-47],[-25,-73],[-20,-49],[-37,-60],[11,0],[-26,0]];
     if(pose==='down'||pose==='ko')return [[0,-9],[-29,-12],[-44,-4],[-29,-5],[25,-3],[15,-3]];
     if(pose==='rise')return [[-9,-19],[-15,-40],[14,-4],[-26,-15],[23,0],[-22,0]];
@@ -138,7 +187,16 @@
     if(!a)return p;
     if(a.dash)return blend(p,[[-7,-38],[a.facing===f.facing?30:-24,-59],[34,-44],[-29,-43],[35,0],[-38,0]],
       .85*Math.sin(Math.PI*ease(a.age/(a.startup+a.active+a.recovery))));
-    const type=punches[a.id]||(a.level==='low'?'kick':a.level==='overhead'?'slam':'jab');
+    const frames=authored[a.id];
+    if(frames){
+      const [wind,impact,recoil]=frames, {age,startup,active,recovery}=a;
+      const coil=startup*.64, contact=startup+active*.18, exit=startup+active*.83;
+      if(age<coil)return blend(p,wind,ease(age/coil));
+      if(age<contact)return blend(wind,impact,ease((age-coil)/(contact-coil)));
+      if(age<exit)return blend(impact,recoil,ease((age-contact)/(exit-contact)));
+      return blend(recoil,p,ease((age-exit)/(active*.17+recovery)));
+    }
+    const type=punches[a.id]||(a.normalThrow?'grapple':a.antiAir?'rising':a.slam?'axe':null)||(a.level==='low'?'kick':a.level==='overhead'?'slam':'jab');
     const [wind,extension,lean,drop]=gestures[type];
     const windup=p.map(point=>[...point]), impact=p.map(point=>[...point]);
     windup[0]=at(p[0],-4,drop*.6);windup[1]=at(p[1],-8,drop*.65);
@@ -178,6 +236,7 @@
     const rest=pose==='guard'?-.8:.60;
     const route={
       edge1:[-1.85,-.25],edge2:[1.22,-.68],edge3:[.9,-1.25],
+      edgeAntiAir:[1.42,-1.43],edgeSlam:[-1.95,1.21],edgeThrow:[.65,1.35],
       edgeFront:[.35,0],edgeLow:[.83,.29],edgeAir:[-1.7,1.08],
       drawFront:[2.38,-.18],drawBack:[2.38,-.34],echo:[.7,0]
     }[action?.id];
@@ -214,7 +273,7 @@
     if(!k)return false;
     const [hip,shoulder,lead,rear,front,back]=update(f,t);
     const facing=f.action?.facing||f.facing||1, prone=f.pose==='down'||f.pose==='ko';
-    const darkPants='#262434', outline='#111322';
+    const darkPants=f.id==='edge'?'#313442':f.id==='pulse'?'#272535':'#262434', outline='#111322';
     const bodyAngle=Math.atan2(shoulder[0]-hip[0],hip[1]-shoulder[1]);
     const head=at(shoulder,prone?-11:3,prone?0:-19);
     c.save();c.scale(facing,1);c.lineCap='round';c.lineJoin='round';
@@ -243,6 +302,26 @@
       stroke(c,[[-9,-length+4],[7,-9],[9,-1]],'#2b2332',4.5);
       stroke(c,[[-12,-3],[11,-4]],'#292431',7);
       stroke(c,[[-12,-length],[10,-length+3]],'#211d31',8);
+    }else if(f.id==='edge'){
+      const hem=2+(front[0]-back[0])*.048;
+      shape(c,[[-15,-length+2],[-9,-length-5],[11,-length-3],[16,-length+3],
+        [13,-length*.45],[16,hem],[-15,hem-1],[-13,-length*.5]],'#e1dfda',outline);
+      shape(c,[[-13,-length+2],[-5,-length+6],[-3,-length*.35],[-9,hem-1],[-14,hem-1]],'#9e9eaa');
+      shape(c,[[5,-length+4],[13,-length+3],[11,-length*.42],[13,hem],[6,hem],[5,-10]],'#f8efe4');
+      shape(c,[[-9,-length-4],[7,-length-6],[11,-length],[1,-length+8],[-9,-length+3]],'#faf7ee',outline);
+      stroke(c,[[4,-length+6],[2,-length*.45],[5,hem]],'#535365',1.25);
+      stroke(c,[[-12,-length*.43],[-7,-length*.34],[-5,-length*.23]],'#d9d7de',1.3);
+      stroke(c,[[5,-8],[11,-11]],'#8c8791',1);
+    }else if(f.id==='pulse'){
+      shape(c,[[-15,-length+1],[13,-length],[14,-length*.55],[10,-length*.21],
+        [13,3],[-14,3],[-11,-length*.45]],'#302b42',outline);
+      shape(c,[[6,-length+2],[13,-length+3],[10,-length*.25],[11,1],[5,1],[1,-length*.62]],'#48425a');
+      shape(c,[[-14,-length+2],[-9,-length-9],[7,-length-8],[14,-length-1],
+        [10,-length+5],[1,-length+10],[-9,-length+6]],'#b64555',outline);
+      shape(c,[[-11,-length-2],[-3,-length+4],[7,-length+4],[3,-length+8],[-7,-length+4]],'#e3636e');
+      stroke(c,[[3,-length+9],[3,-length*.47],[1,1]],'#171a2a',2);
+      stroke(c,[[-11,-7],[-6,-9],[-3,-7]],'#69617b',1.2);
+      stroke(c,[[-12,1],[10,1]],'#1c1c2d',2.2);
     }else{
       shape(c,[[-10,-length+2],[11,-length],[9,-length*.45],[12,3],[-12,3],[-10,-length*.46]],k.cloth,outline);
       stroke(c,[[-10,-length+3],[-9,-length*.5],[-12,1]],k.rim,1.5);
@@ -259,7 +338,13 @@
         at(lead,5,0),at(lead,2,4)],k.skin,outline);
       for(const [i,tip] of fingers.entries())stroke(c,[at(lead,-2+i*2,-3),at(lead,...tip)],k.skin,1.9);
     }
+    if(f.id==='edge'){
+      const cuff=[mix(elbow[0],lead[0],.83),mix(elbow[1],lead[1],.83)];
+      stroke(c,[at(cuff,-2,-3),at(cuff,1,3)],'#777684',2);
+      stroke(c,[at(elbow,-1,1),at(cuff,-1,1)],'#fff6e7',1.4);
+    }
     if(f.id==='pulse'){
+      stroke(c,[at(elbow,-1,1),at(lead,-5,0)],'#545067',2);
       for(const fist of [rear,lead]){
         shape(c,[at(fist,-4,-1),at(fist,-2,-5),at(fist,3,-5),at(fist,6,-2),
           at(fist,5,2),at(fist,0,4)],k.skin,outline);
@@ -279,7 +364,7 @@
     c.shadowBlur=2;
     c.drawImage(heads[f.id],-headSize/2,-headSize/2,headSize,headSize);
     c.restore();
-    if(f.id==='edge'){
+    if(f.id==='edge'&&!f.action?.normalThrow){
       const angle=bladeAngle(f.action,f.pose);
       const dx=Math.cos(angle),dy=Math.sin(angle), tip=at(lead,dx*50,dy*50);
       const end=at(lead,-dx*10,-dy*10);

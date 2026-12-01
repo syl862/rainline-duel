@@ -507,3 +507,142 @@ test("supers accepted on the same simulation step share the cut-in and both reso
   assert(m.players[0].status.summon && m.players[1].status.armor);
   assert.equal(m.cutIn, null);
 });
+
+test("normal throws beat both guards, allow a timed tech, and give the defender space", () => {
+  for (const id of Object.keys(fighters)) {
+    for (const guard of ["guard", "guard down"]) {
+      const match = pair(id, "pulse");
+      step(match, "grab");
+      const events = advance(match, 70, "", guard);
+      assert(events.some(event => event.type === "hit" && event.move === id + "Throw"), id);
+      assert(match.players[1].hp < match.players[1].maxHP);
+      assert(match.players[1].x - match.players[0].x > 100);
+    }
+    const match = pair(id, "pulse");
+    step(match, "grab");
+    until(match, "throw-hold");
+    advance(match, 12);
+    assert(step(match, "", "", "grab").some(event => event.type === "throw-tech"));
+    assert.equal(match.players[1].hp, match.players[1].maxHP);
+  }
+});
+
+test("back skill uses the correct direction on either side and clips an airborne opponent", () => {
+  for (const id of Object.keys(fighters)) {
+    for (const [x, opponentX, back] of [[490, 544, "left"], [544, 490, "right"]]) {
+      const match = pair(id, "pulse", x, opponentX);
+      Object.assign(match.players[1], { y: 76, vy: 80 });
+      step(match, "skill", back);
+      assert.equal(match.players[0].action?.id, id + "AntiAir");
+      until(match, "hit", id + "AntiAir");
+      assert(match.players[1].vy > 0);
+    }
+  }
+});
+
+test("air down-attack bounces once, then one grounded follow-up knocks down", () => {
+  for (const id of Object.keys(fighters)) {
+    const match = pair(id, "pulse");
+    const [player, opponent] = match.players;
+    Object.assign(player, { y: 34, vy: -90 });
+    step(match, "attack", "down");
+    until(match, "hit", id + "Slam");
+    until(match, "bounce");
+    assert(opponent.bounced && !opponent.knockdown);
+    while (player.action) step(match);
+    const expected = id + "1";
+    step(match, "attack");
+    until(match, "hit", expected);
+    const rest = advance(match, 40);
+    assert(opponent.knockdown > 0);
+    assert(!rest.some(event => event.type === "bounce"));
+  }
+});
+
+test("a second slam in the same juggle knocks down instead of bouncing again", () => {
+  const match = pair("pulse", "edge");
+  const [player, opponent] = match.players;
+  opponent.bounced = true;
+  opponent.stun = .42;
+  Object.assign(player, { y: 34, vy: -90 });
+  step(match, "attack", "down");
+  until(match, "hit", "pulseSlam");
+  assert(!opponent.landBounce);
+  assert(opponent.knockdown > 0 || opponent.landDown > 0);
+});
+
+test("single-key Rika attacks independently, queues exactly one command and checks range again", () => {
+  const match = pair("edge", "pulse");
+  const [edge, opponent] = match.players;
+  edge.meter = 100;
+  step(match, "super");
+  until(match, "super-release", "edgeSuper");
+  advance(match, 40);
+  const summon = edge.status.summon;
+  assert(summon);
+  match.startAction(edge, "edge3");
+  until(match, "hit", "edge3");
+  step(match, "assist");
+  until(match, "action", "summonSwipe");
+  assert.equal(edge.action?.id, "edge3");
+  until(match, "hit", "summonSwipe");
+  assert(opponent.y > 0);
+  assert.equal(summon.charges, 2);
+
+  while (match.now < summon.readyAt - .17) step(match);
+  step(match, "assist");
+  assert.equal(summon.queued, "summonSwipe");
+  step(match, "assist", "down");
+  assert.equal(summon.queued, "summonSwipe");
+  opponent.x = 920;
+  advance(match, 30);
+  assert.equal(summon.charges, 2);
+  assert.equal(summon.queued, null);
+  assert(summon.rejectedUntil > match.now);
+
+  edge.x = 820;
+  const anchored = summon.x;
+  step(match, "assist", "left");
+  assert.notEqual(summon.x, anchored);
+  assert.equal(summon.x, 820);
+});
+
+test("Rika can take a command on the same step Yuta attacks or guards", () => {
+  const match = pair("edge", "pulse");
+  const [edge] = match.players;
+  match.activateStatus(edge, { status: "summon", duration: 8 });
+  step(match, "assist attack");
+  assert.equal(edge.action?.id, "edge1");
+  assert.equal(edge.status.summon.action?.id, "summonSwipe");
+  const guarded = pair("edge", "pulse");
+  const [player] = guarded.players;
+  guarded.activateStatus(player, { status: "summon", duration: 8 });
+  step(guarded, "assist", "guard");
+  assert(player.guarding);
+  assert.equal(player.status.summon.action?.id, "summonSwipe");
+});
+
+
+test("normal CPU can choose the new throw, anti-air and assist actions using the correct origin", () => {
+  require("./cpu.js");
+  function decision(match, setup, roll = .19) {
+    const cpu = new globalThis.CPU("normal");
+    cpu.read(match);
+    setup(match.players[1], match.players[0]);
+    match.now += .30;
+    cpu.random = () => roll;
+    return cpu.read(match);
+  }
+  let command = decision(pair("pulse", "prism"), (_cpu, target) => { target.guarding = true; });
+  assert(command.pressed.has("grab"));
+  command = decision(pair("pulse", "prism"), (_cpu, target) => { target.y = 60; });
+  assert(command.pressed.has("skill") && command.held.has("right"));
+  const match = pair("pulse", "edge");
+  command = decision(match, (cpu, target) => {
+    match.activateStatus(cpu, { status: "summon", duration: 8 });
+    cpu.status.summon.x = target.x + 25;
+    cpu.x = 850;
+  });
+  assert(command.pressed.has("assist"));
+  assert(!command.held.has("down"));
+});

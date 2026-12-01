@@ -58,7 +58,8 @@ function browserFixture() {
   const window = new Element("window");
   const context = vm.createContext({ window, document, HTMLElement: Element,
     performance: { now: () => now }, requestAnimationFrame: cb => { nextFrame = cb; } });
-  for (const [, name] of html.matchAll(/<script src="([^"]+)" defer>/g)) {
+  for (const [, url] of html.matchAll(/<script src="([^"]+)" defer>/g)) {
+    const name = url.split("?")[0];
     vm.runInContext(file(name), context, { filename: name });
     if (name === "stage.js") {
       const paint = context.Stage.draw;
@@ -166,4 +167,45 @@ test("entry starts each CPU difficulty against the selected fighter", () => {
     assert.equal(app.ids.get("side-1").textContent, "CPU");
     assert(app.match.players[0].hp < 210);
   }
+});
+
+test("single-player entry maps H, back+U, air down+J and Rika L to live actions", () => {
+  const app = browserFixture();
+  app.click("cpu-mode");
+  app.choose("one", "edge");
+  app.choose("two", "pulse");
+  app.click("start-match");
+  app.tick();
+  const [player, cpu] = app.match.players;
+  player.x = 450;
+  cpu.x = 500;
+
+  app.key("KeyH", true);
+  app.tick(10, 2);
+  assert.equal(player.action?.id, "edgeThrow");
+  app.key("KeyH", false);
+  player.action = null;
+
+  app.key("KeyA", true);
+  app.key("KeyU", true);
+  app.tick(10, 2);
+  assert.equal(player.action?.id, "edgeAntiAir");
+  app.key("KeyU", false);
+  app.key("KeyA", false);
+  player.action = null;
+
+  player.y = 60;
+  app.key("KeyS", true);
+  app.key("KeyJ", true);
+  app.tick(10, 2);
+  assert.equal(player.action?.id, "edgeSlam");
+  app.key("KeyS", false);
+  app.key("KeyJ", false);
+  player.action = null;
+  player.y = player.vy = 0;
+
+  app.match.activateStatus(player, { status: "summon", duration: 8 });
+  app.key("KeyL", true);
+  app.tick(10, 2);
+  assert.equal(player.status.summon.action?.id, "summonSwipe");
 });
