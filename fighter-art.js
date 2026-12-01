@@ -51,6 +51,12 @@
     low:[[1,-43],[51,-31],6,17], kick:[[11,-58],[17,-56],0,19]
   };
   const TAU=Math.PI*2;
+  const walks={
+    prism:{cycle:103,lift:8,bob:1.9,lean:3,arm:7,leg:58},
+    shear:{cycle:94,lift:7,bob:1.6,lean:5,arm:5,leg:56},
+    edge:{cycle:86,lift:9,bob:2.2,lean:7,arm:4,leg:53},
+    pulse:{cycle:82,lift:11,bob:2.9,lean:8,arm:9,leg:50}
+  };
   const mix=(a,b,t)=>a+(b-a)*t;
   const blend=(a,b,t)=>a.map((p,i)=>[mix(p[0],b[i][0],t),mix(p[1],b[i][1],t)]);
   const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
@@ -90,19 +96,32 @@
     }));
   }
 
+  function walkingFoot(phase,direction,profile,offset) {
+    // During support the foot moves back relative to the fighter at world speed.
+    const support=.59, extent=profile.cycle*support/2;
+    if(phase<support)return [offset+direction*mix(extent,-extent,phase/support),0];
+    const swing=(phase-support)/(1-support);
+    return [offset+direction*mix(-extent,extent,ease(swing)),-profile.lift*Math.sin(Math.PI*swing)];
+  }
   function targetPose(f,s,t) {
     const pose=f.pose||'idle', config=costumes[f.id];
     const p=config.idle.map(point=>[...point]);
-    const step=s.travel/64*TAU;
-    const bob=pose==='walk'?Math.abs(Math.sin(step))*2:Math.sin(t*3.1)*1.5;
-    for(let i=0;i<4;i++)p[i][1]+=bob;
-    if(pose==='walk'){
-      const walkSign=s.velocity*(f.facing||1)<0?-1:1;
-      p[1][0]+=4*walkSign;
-      p[4]=[15+Math.cos(step)*18,-Math.max(0,Math.sin(step))*12];
-      p[5]=[-15-Math.cos(step)*18,-Math.max(0,-Math.sin(step))*12];
-      p[2][0]-=Math.cos(step)*6;p[3][0]+=Math.cos(step)*9;
+    const walk=walks[f.id];
+    if(pose==='walk'&&s.stride){
+      const phase=(s.travel/walk.cycle+.08)%1;
+      const direction=s.direction*(f.facing||1);
+      const swing=Math.cos(phase*TAU)*direction;
+      const bob=walk.bob*Math.cos(phase*TAU*2);
+      p[0]=at(p[0],direction*2,bob);
+      p[1]=at(p[1],direction*walk.lean,bob-.6);
+      p[2]=at(p[2],-swing*walk.arm,bob*.7);
+      p[3]=at(p[3],swing*walk.arm,bob*.7);
+      p[4]=walkingFoot(phase,direction,walk,5);
+      p[5]=walkingFoot((phase+.5)%1,direction,walk,-5);
+      return p;
     }
+    const bob=Math.sin(t*3.1)*1.5;
+    for(let i=0;i<4;i++)p[i][1]+=bob;
     if(pose==='jump'){
       const rising=(f.vy||0)>0;
       return [[-4,-43],[rising?1:12,-73],[23,rising?-86:-55],[-18,-51],[23,-17],[-19,-6]];
@@ -136,12 +155,18 @@
   }
   function update(f,t) {
     let s=cache.get(f);
-    if(!s){s={x:f.x,time:t,travel:0,velocity:0};cache.set(f,s);}
+    if(!s){s={x:f.x,time:t,travel:0,direction:0,stride:false};cache.set(f,s);}
     const dt=Math.max(0,t-s.time);
     if(dt){
       const dx=(f.x||0)-(s.x||0);
-      s.velocity=dx/dt;
-      s.travel+=Math.min(Math.abs(dx),26);
+      const walking=f.pose==='walk'&&Math.abs(dx)>.06;
+      if(walking){
+        const direction=Math.sign(dx);
+        if(!s.stride||s.direction!==direction)s.travel=0;
+        s.direction=direction;
+        s.travel+=Math.min(Math.abs(dx),48);
+      }
+      s.stride=walking;
       s.time=t;s.x=f.x;
     }
     const next=targetPose(f,s,t);
@@ -172,6 +197,15 @@
     if(d)oval(c,b,width*.58,width*.42,d);
     return middle;
   }
+  function walkLeg(c,hip,ankle,profile,width,color,light) {
+    const dx=ankle[0]-hip[0],dy=ankle[1]-hip[1],distance=Math.max(1,Math.hypot(dx,dy));
+    const bend=Math.min(12,Math.sqrt(Math.max(0,profile.leg*profile.leg-distance*distance))*.36);
+    const knee=[mix(hip[0],ankle[0],.51)+dy/distance*bend,mix(hip[1],ankle[1],.51)-dx/distance*bend];
+    const points=[hip,knee,ankle];
+    stroke(c,points,'#0e1220',width+3);
+    stroke(c,points,color,width);
+    stroke(c,points.map(p=>at(p,-.8,-.9)),light,1.2);
+  }
   let heads;
   function draw(c,f,t,side,image) {
     if(!image?.naturalWidth)return false;
@@ -188,7 +222,9 @@
     const sleeve=f.id==='shear'||f.id==='edge';
     const feet=[back,front];
     for(const [i,foot] of feet.entries()){
-      limb(c,at(hip,i?4:-4,0),at(foot,0,-4),null,i?7:6,darkPants,k.rim,i?8:-7);
+      const legStart=at(hip,i?4:-4,0),ankle=at(foot,0,-4);
+      if(f.pose==='walk')walkLeg(c,legStart,ankle,walks[f.id],i?7:6,darkPants,k.rim);
+      else limb(c,legStart,ankle,null,i?7:6,darkPants,k.rim,i?8:-7);
       shape(c,[at(foot,-6,-6),at(foot,4,-7),at(foot,6,-4),at(foot,13,-1),at(foot,12,1),at(foot,-7,1)],k.shoes,outline);
       if(f.id==='pulse')stroke(c,[at(foot,-4,-3),at(foot,5,-2),at(foot,10,0)],'#f1949c',1);
     }
