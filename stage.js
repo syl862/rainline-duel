@@ -265,7 +265,7 @@
         line(c,i===0?'#78e6ef75':'#fcb47c75',1.5,[p.x,y-6],[x2,y-6],[x2,y-13]);
       }
       c.save(); c.translate(x,y);
-      if(!FighterArt.draw(c,p,fightTime,i,portraitArt,x))body(c,p,fightTime,i);
+      if(!FighterArt.draw(c,p,fightTime,x))body(c,p,fightTime,i);
       c.restore();
       SkillArt.ready(c,p,y,fightTime);
       if(match) {
