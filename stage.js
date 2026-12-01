@@ -218,53 +218,60 @@
   }
   function summon(c,s,t) {
     const a=s.action, forward=a?.facing??s.facing??1;
-    const swing=a?.phase==='active'?Math.min(1,(a.age-a.startup)/(a.active||.1)*2):0;
-    const charging=a?.phase==='startup'?Math.min(1,a.age/a.startup):a?.phase==='active'?1-Math.max(0,swing):0;
-    const recovery=a?.phase==='recovery'?limit(1-(a.age-a.startup-a.active)/a.recovery,0,1):0;
+    const smooth=n=>{const u=limit(n,0,1);return u*u*(3-2*u);};
+    const active=a ? (a.age-a.startup)/a.active : 0;
+    const charging=a ? (a.phase==='startup' ? smooth(a.age/a.startup) : 1-smooth(active/.38)) : 0;
+    const strike=a ? smooth(active/.38)*(1-.20*smooth(active))*
+      (1-smooth((a.age-a.startup-a.active)/a.recovery)) : 0;
     c.save(); c.translate(s.x,FLOOR-(s.y||0)-7); c.scale(forward,1);
     c.globalAlpha=s.interrupted>0?.33:.83;
     if(s.action?.phase==='startup') {
       const reach=s.action.range;
       const height=s.action.grab?1:s.action.maxY;
-      c.fillStyle=s.action.grab?'#bc8cf328':'#8da8ff24';
-      c.fillRect(-16,7-height,reach+16,height);
+      c.save();
+      c.setLineDash([7,5]);
+      c.lineDashOffset=-t*48;
       line(c,s.action.grab?'#e7aff3':'#afc3ff',1.4,[-16,7],[reach,7],[reach,7-height]);
+      c.restore();
     }
     const aura=c.createRadialGradient(0,-44,4,0,-44,74);
     aura.addColorStop(0,'#9c78eb60');aura.addColorStop(1,'#4f58bc00');
     c.fillStyle=aura;c.fillRect(-74,-118,148,148);
-    const strike=Math.max(swing,recovery);
-    SkillArt.rika(c,charging,strike,t,a?.range);
+    SkillArt.rika(c,charging,strike,t,a?.range,a?.grab);
     c.restore();
   }
-  function draw(canvas,match,t=0,selection=['prism','shear'],opponentLabel='2P') {
+  function draw(canvas,match,t=0,selection=['prism','shear'],opponentLabel='2P',interpolation) {
     const c=canvas.getContext('2d');
     c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0); background(c,t);
     const players=match?.players||selection.map((id,i)=>({id,x:i===0?380:720,y:0,facing:i===0?1:-1,pose:'idle'}));
     const fightTime=match?.now??t;
     for(const e of match?.effects||[]) if(e.type==='diagonal') SkillArt.effect(c,e,FLOOR,fightTime);
     players.forEach((p,i)=>{
-      const tint=i===0?'#7de4ef':'#efae6b', shadow=limit(1-(p.y||0)/270,.42,1);
-      disc(c,p.x,FLOOR+4,27*shadow,4,'#0b101cbb');
-      line(c,tint,1.7,[p.x-13,FLOOR+7],[p.x+13,FLOOR+7]);
+      const prev=interpolation?.previous[i], drawBetween=prev?.player===p && Math.abs(prev.x-p.x)<24;
+      const remainder=drawBetween?1-interpolation.fraction:0;
+      const x=drawBetween?p.x+(prev.x-p.x)*remainder:p.x;
+      const elevation=drawBetween?p.y+(prev.y-p.y)*remainder:(p.y||0);
+      const tint=i===0?'#7de4ef':'#efae6b', shadow=limit(1-elevation/270,.42,1);
+      disc(c,x,FLOOR+4,27*shadow,4,'#0b101cbb');
+      line(c,tint,1.7,[x-13,FLOOR+7],[x+13,FLOOR+7]);
       if(p.status?.field>0) {
         SkillArt.field(c,p.x,FLOOR,fightTime,p.status.fieldFinish);
       }
       if(p.status?.summon) summon(c,p.status.summon,fightTime);
-      const y=FLOOR-(p.y||0), action=p.action;
+      const y=FLOOR-elevation, action=p.action;
       SkillArt.aura(c,p,y,fightTime);
       if(action?.id!=='pull' && action?.phase==='startup' && action.range>45) {
         const toward=action.facing||p.facing, x2=limit(p.x+toward*action.range,35,W-35);
         line(c,i===0?'#78e6ef75':'#fcb47c75',1.5,[p.x,y-6],[x2,y-6],[x2,y-13]);
       }
-      c.save(); c.translate(p.x,y);
-      if(!FighterArt.draw(c,p,fightTime,i,portraitArt))body(c,p,fightTime,i);
+      c.save(); c.translate(x,y);
+      if(!FighterArt.draw(c,p,fightTime,i,portraitArt,x))body(c,p,fightTime,i);
       c.restore();
       SkillArt.ready(c,p,y,fightTime);
       if(match) {
         c.font='700 11px system-ui'; c.textAlign='center'; c.fillStyle=tint;
         const nameHeight=p.pose==='down'||p.pose==='ko'?40:p.crouching||p.pose==='crouch'?80:123;
-        c.fillText(i===0?'1P':opponentLabel,p.x,y-nameHeight);
+        c.fillText(i===0?'1P':opponentLabel,x,y-nameHeight);
       }
       const black=p.status?.blackFlash;
       if(black && !black.checked && match.now <= black.closes) {

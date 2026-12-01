@@ -426,6 +426,8 @@
     else if (events.some(event => event.type === "action" && event.move)) playTone(145, 0.06, 0.009, "triangle");
   }
 
+  let lastPositions;
+
   function frame(now) {
     if (screen === "fight" && match.phase === "fight" && !paused) {
       clock ??= now;
@@ -434,14 +436,18 @@
         clock += stepMs;
         const inputs = readInputs(clock);
         if (cpu && !match.cutIn) inputs[1] = cpu.read(match, 1);
+        const previous = match.players.map(p => ({ player:p, x:p.x, y:p.y }));
         match.step(inputs);
+        lastPositions = match.hitstop > 0 || match.cutIn ? null : previous;
         playCombatSound(match.events);
       }
       updateHud();
       if (match.phase !== "fight") finishRound();
     }
     updateMusic();
-    Stage.draw(stage, match, now / 1000, selection, sideName(1));
+    const interpolation = !paused && clock !== null && match?.phase === "fight" && lastPositions ?
+      { previous:lastPositions, fraction: Math.max(0, Math.min(1, (now-clock)/stepMs)) } : null;
+    Stage.draw(stage, match, now / 1000, selection, sideName(1), interpolation);
     requestAnimationFrame(frame);
   }
 

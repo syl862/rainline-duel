@@ -54,6 +54,46 @@
   };
   // Each keyframe sets hips, shoulder, wrists and planted feet.
   const authored = {
+    prism1:[
+      [[-7,-51],[-4,-83],[10,-75],[-14,-59],[19,0],[-21,0]],
+      [[3,-51],[13,-83],[51,-80],[-9,-63],[23,0],[-21,0]],
+      [[5,-51],[10,-81],[35,-76],[-12,-62],[23,0],[-21,0]],
+    ],
+    prism2:[
+      [[-4,-47],[3,-75],[18,-65],[-13,-59],[23,0],[-25,0]],
+      [[8,-49],[26,-78],[29,-61],[13,-75],[32,0],[-20,0]],
+      [[9,-49],[20,-78],[30,-66],[2,-70],[32,0],[-20,0]],
+    ],
+    prism3:[
+      [[-8,-48],[-7,-78],[13,-64],[7,-62],[20,0],[-23,0]],
+      [[5,-54],[17,-84],[49,-82],[27,-77],[26,0],[-27,0]],
+      [[6,-53],[15,-84],[43,-83],[15,-72],[26,0],[-27,0]],
+    ],
+    shear1:[
+      [[-8,-47],[-7,-78],[-6,-91],[-18,-54],[20,0],[-25,0]],
+      [[7,-45],[20,-73],[52,-63],[-12,-43],[32,0],[-22,0]],
+      [[8,-44],[24,-71],[44,-53],[-10,-44],[32,0],[-22,0]],
+    ],
+    shear2:[
+      [[-3,-43],[10,-71],[27,-48],[-20,-46],[26,0],[-25,0]],
+      [[9,-46],[23,-77],[22,-64],[49,-66],[33,0],[-22,0]],
+      [[9,-45],[18,-76],[27,-67],[34,-58],[33,0],[-22,0]],
+    ],
+    shear3:[
+      [[-9,-47],[-2,-77],[3,-100],[-17,-37],[24,0],[-25,0]],
+      [[11,-39],[30,-69],[62,-48],[-2,-45],[37,0],[-24,0]],
+      [[13,-39],[25,-67],[53,-37],[-6,-47],[37,0],[-24,0]],
+    ],
+    shear4:[
+      [[3,-43],[12,-74],[21,-37],[-10,-45],[27,0],[-24,0]],
+      [[8,-49],[24,-82],[55,-88],[-3,-59],[33,0],[-24,0]],
+      [[9,-49],[21,-83],[36,-91],[-8,-59],[33,0],[-24,0]],
+    ],
+    shear5:[
+      [[-7,-34],[2,-65],[19,-32],[-16,-42],[26,0],[-29,0]],
+      [[12,-48],[28,-82],[41,-101],[0,-50],[34,0],[-23,0]],
+      [[12,-53],[19,-84],[28,-112],[-6,-57],[34,0],[-23,0]],
+    ],
     edge1:[
       [[-8,-45],[-1,-76],[7,-67],[-16,-57],[26,0],[-26,0]],
       [[5,-44],[22,-72],[49,-66],[2,-54],[36,0],[-25,0]],
@@ -134,7 +174,7 @@
       c.fillStyle=hair;c.fillRect(0,0,198,198);
       oval(c,[117,106],37,38,k.skin);
       if(id==='prism')stroke(c,[[91,101],[143,101]],'#171421',18);
-      if(image.naturalWidth===1672 && image.naturalHeight===941) {
+      if(image?.naturalWidth===1672 && image.naturalHeight===941) {
         c.drawImage(image,x-99,y-99,198,198,0,0,198,198);
       }
       return [id,canvas];
@@ -167,11 +207,12 @@
     }
     const bob=Math.sin(t*3.1)*1.5;
     for(let i=0;i<4;i++)p[i][1]+=bob;
-    if(pose==='jump'){
-      const rising=(f.vy||0)>0;
-      return [[-4,-43],[rising?1:12,-73],[23,rising?-86:-55],[-18,-51],[23,-17],[-19,-6]];
+    if(pose==='jump'&&!f.action){
+      const lift=ease(((f.vy||0)+200)/530);
+      return blend([[-4,-43],[12,-73],[23,-55],[-18,-51],[25,-10],[-19,-4]],
+        [[-5,-44],[1,-76],[23,-86],[-16,-58],[24,-21],[-21,-13]],lift);
     }
-    if(pose==='crouch'||pose==='guard'){
+    if((pose==='crouch'||pose==='guard')&&!f.clutched){
       const low=pose==='crouch'||f.crouching;
       return low?[[-8,-24],[4,-46],[28,-52],[17,-41],[28,0],[-23,0]]:
         [[-8,-49],[-4,-76],[20,-83],[13,-65],[19,0],[-24,0]];
@@ -211,25 +252,37 @@
     if(age<startup+active*.32)return blend(windup,impact,ease((age-startup*.68)/(startup*.32+active*.32)));
     return blend(impact,p,ease((age-startup-active*.32)/(active*.68+a.recovery)));
   }
-  function update(f,t) {
+  function update(f,t,x) {
     let s=cache.get(f);
-    if(!s){s={x:f.x,time:t,travel:0,direction:0,stride:false};cache.set(f,s);}
+    if(!s){
+      s={x,time:t,travel:0,direction:0,stride:false,action:f.action,facing:f.action?.facing||f.facing};
+      cache.set(f,s);
+    }
     const dt=Math.max(0,t-s.time);
     if(dt){
-      const dx=(f.x||0)-(s.x||0);
+      const dx=x-s.x;
       const walking=f.pose==='walk'&&Math.abs(dx)>.06;
       if(walking){
         const direction=Math.sign(dx);
-        if(!s.stride||s.direction!==direction)s.travel=0;
         s.direction=direction;
         s.travel+=Math.min(Math.abs(dx),48);
       }
       s.stride=walking;
-      s.time=t;s.x=f.x;
+      s.time=t;s.x=x;
     }
     const next=targetPose(f,s,t);
-    if(!s.joints)s.joints=next;
-    else if(dt)s.joints=blend(s.joints,next,1-Math.exp(-dt*(f.action?80:34)));
+    const facing=f.action?.facing||f.facing;
+    if(s.action!==f.action || s.facing!==facing){
+      s.entry=s.facing===facing?s.joints:null;
+      s.entered=t;
+      s.action=f.action;
+      s.facing=facing;
+    }
+    const duration=f.action?Math.min(.055,f.action.startup*.67):.09;
+    const settle=s.entry?ease((t-s.entered)/duration):1;
+    const target=s.entry&&settle<1?blend(s.entry,next,settle):next;
+    if(!s.joints)s.joints=target;
+    else if(dt)s.joints=blend(s.joints,target,1-Math.exp(-dt*(f.action?100:s.stride?58:35)));
     return s.joints;
   }
   function bladeAngle(action,pose) {
@@ -250,9 +303,12 @@
   function limb(c,a,b,d,width,color,light,lift) {
     const middle=[mix(a[0],b[0],.46)+lift,mix(a[1],b[1],.44)];
     const points=[a,middle,b];
-    stroke(c,points,'#0e1220',width+3);
-    stroke(c,points,color,width);
-    stroke(c,points.map(p=>at(p,-.8,-.9)),light,1.2);
+    const upper=width*1.24, lower=width*.84;
+    stroke(c,[a,middle],'#0e1220',upper+2.5);
+    stroke(c,[middle,b],'#0e1220',lower+2.3);
+    stroke(c,[a,middle],color,upper);
+    stroke(c,[middle,b],color,lower);
+    stroke(c,points.map(p=>at(p,-.8,-1.2)),light,1.1);
     if(d)oval(c,b,width*.58,width*.42,d);
     return middle;
   }
@@ -266,42 +322,47 @@
     stroke(c,points.map(p=>at(p,-.8,-.9)),light,1.2);
   }
   let heads;
-  function draw(c,f,t,side,image) {
-    if(!image?.naturalWidth)return false;
-    heads??=makeHeads(image);
+  function draw(c,f,t,side,image,x=f.x) {
+    if(!heads || heads.source!==image?.naturalWidth){
+      heads={source:image?.naturalWidth,tiles:makeHeads(image)};
+    }
     const k=costumes[f.id];
     if(!k)return false;
-    const [hip,shoulder,lead,rear,front,back]=update(f,t);
+    const [hip,shoulder,lead,rear,front,back]=update(f,t,x);
     const facing=f.action?.facing||f.facing||1, prone=f.pose==='down'||f.pose==='ko';
     const darkPants=f.id==='edge'?'#313442':f.id==='pulse'?'#272535':'#262434', outline='#111322';
     const bodyAngle=Math.atan2(shoulder[0]-hip[0],hip[1]-shoulder[1]);
     const head=at(shoulder,prone?-11:3,prone?0:-19);
     c.save();c.scale(facing,1);c.lineCap='round';c.lineJoin='round';
     const accent=side===0?'#75e7ee':'#ffba76';
-    const sleeve=f.id==='shear'||f.id==='edge';
+    const sleeve={prism:8,shear:9,edge:8,pulse:7}[f.id];
     const feet=[back,front];
     for(const [i,foot] of feet.entries()){
       const legStart=at(hip,i?4:-4,0),ankle=at(foot,0,-4);
       if(f.pose==='walk')walkLeg(c,legStart,ankle,walks[f.id],i?7:6,darkPants,k.rim);
       else limb(c,legStart,ankle,null,i?7:6,darkPants,k.rim,i?8:-7);
-      shape(c,[at(foot,-6,-6),at(foot,4,-7),at(foot,6,-4),at(foot,13,-1),at(foot,12,1),at(foot,-7,1)],k.shoes,outline);
+      shape(c,[at(foot,-6,-7),at(foot,3,-8),at(foot,7,-4),at(foot,13,-2),at(foot,13,1),at(foot,-7,1)],k.shoes,outline);
+      stroke(c,[at(foot,-5,0),at(foot,10,0)],f.id==='shear'?'#b8a3a6':'#777287',1.1);
       if(f.id==='pulse')stroke(c,[at(foot,-4,-3),at(foot,5,-2),at(foot,10,0)],'#f1949c',1);
     }
-    limb(c,at(shoulder,-5,2),rear,k.skin,sleeve?6:5,sleeve?k.shade:k.cloth,k.rim,-7);
+    limb(c,at(shoulder,-5,2),rear,k.skin,sleeve-1,k.shade,k.rim,-7);
     c.save();c.translate(...hip);c.rotate(bodyAngle);
     const length=Math.hypot(shoulder[0]-hip[0],shoulder[1]-hip[1]);
     if(f.id==='shear'){
       const flare=prone?0:(front[0]-back[0])*.18;
       if(!prone){
-        const hem=Math.max(6,-hip[1]-7);
-        shape(c,[[-12,-4],[11,-4],[16+flare,hem],[4,hem+2],[-1,5],[-6,hem+2],[-15-flare,hem]],k.cloth,outline);
+        const hem=Math.max(6,-hip[1]-7), drift=Math.sin(t*5)*2.2+flare*.33;
+        shape(c,[[-12,-4],[11,-4],[16+flare+drift,hem],[4+drift,hem+2],[-1,5],[-6+drift,hem+2],[-15-flare+drift,hem]],k.cloth,outline);
         stroke(c,[[-10,1],[-14-flare,hem-3]],'#fff8ef',1.3);
-        stroke(c,[[0,1],[4,hem]],'#333040',2.6);
+        shape(c,[[3,1],[11,2],[16+flare+drift,hem],[6+drift,hem+1]],'#b6a7ab');
+        stroke(c,[[0,1],[4+drift,hem]],'#333040',2.6);
       }
       shape(c,[[-13,-length+2],[12,-length],[11,0],[-12,2]],k.cloth,outline);
       stroke(c,[[-9,-length+4],[7,-9],[9,-1]],'#2b2332',4.5);
       stroke(c,[[-12,-3],[11,-4]],'#292431',7);
       stroke(c,[[-12,-length],[10,-length+3]],'#211d31',8);
+      stroke(c,[[-10,-length+1],[8,-length+3]],'#f5e5e4',1.25);
+      stroke(c,[[-10,-1],[8,-3]],'#b89caa',1.2);
     }else if(f.id==='edge'){
       const hem=2+(front[0]-back[0])*.048;
       shape(c,[[-15,-length+2],[-9,-length-5],[11,-length-3],[16,-length+3],
@@ -323,15 +384,18 @@
       stroke(c,[[-11,-7],[-6,-9],[-3,-7]],'#69617b',1.2);
       stroke(c,[[-12,1],[10,1]],'#1c1c2d',2.2);
     }else{
-      shape(c,[[-10,-length+2],[11,-length],[9,-length*.45],[12,3],[-12,3],[-10,-length*.46]],k.cloth,outline);
-      stroke(c,[[-10,-length+3],[-9,-length*.5],[-12,1]],k.rim,1.5);
-      const collar=f.id==='pulse'?'#b83e52':k.cloth;
-      shape(c,[[-12,-length+1],[-10,-length-9],[10,-length-6],[12,-length+3],[4,-length+7]],collar,outline);
-      if(f.id==='pulse')stroke(c,[[-11,-length-3],[-2,-length+2],[7,-length+6]],'#f67979',1.6);
+      shape(c,[[-15,-length+3],[-9,-length-3],[12,-length-2],[16,-length+2],
+        [13,-length*.46],[12,3],[-14,3],[-12,-length*.43]],'#302a47',outline);
+      shape(c,[[4,-length+3],[13,-length+1],[12,-length*.5],[10,2],[4,1],[5,-length*.3]],'#45415f');
+      shape(c,[[-14,-length+2],[-9,-length-9],[9,-length-7],[14,-length+1],
+        [10,-length+8],[1,-length+11],[-10,-length+6]],'#211e37',outline);
+      stroke(c,[[-10,-length-4],[1,-length+1],[11,-length+2]],'#aaa2cf',1.4);
+      stroke(c,[[2,-length+10],[1,-length*.53],[3,1]],'#19172c',2.1);
+      stroke(c,[[-12,1],[9,1]],'#77708d',1);
     }
     stroke(c,[[-9,-4],[-4,-4]],accent,1.6);
     c.restore();
-    const elbow=limb(c,at(shoulder,7,2),lead,k.skin,sleeve?7:5.4,k.cloth,k.rim,8);
+    const elbow=limb(c,at(shoulder,7,2),lead,k.skin,sleeve,k.cloth,k.rim,8);
     if((f.id==='prism'||f.id==='shear')&&f.pose!=='guard'&&!prone){
       const fingers=f.id==='prism'?[[0,-9],[4,-10],[7,-7],[8,-3]]:[[1,-7],[4,-7],[6,-4]];
       shape(c,[at(lead,-5,1),at(lead,-3,-4),at(lead,1,-6),at(lead,5,-4),
@@ -359,17 +423,20 @@
       }
     }
     c.save();c.translate(...head);c.rotate(prone?1.1:bodyAngle*.29);
-    const headSize=f.id==='prism'?62:57;
+    const headSize={prism:59,shear:55,edge:54,pulse:54}[f.id];
     c.shadowColor='#12111c';
     c.shadowBlur=2;
-    c.drawImage(heads[f.id],-headSize/2,-headSize/2,headSize,headSize);
+    c.drawImage(heads.tiles[f.id],-headSize/2,-headSize/2,headSize,headSize);
     c.restore();
     if(f.id==='edge'&&!f.action?.normalThrow){
       const angle=bladeAngle(f.action,f.pose);
       const dx=Math.cos(angle),dy=Math.sin(angle), tip=at(lead,dx*50,dy*50);
       const end=at(lead,-dx*10,-dy*10);
-      stroke(c,[end,lead,tip],outline,5);
-      stroke(c,[at(lead,dx*4,dy*4),tip],f.status?.upgrade>0?'#8edbff':'#dce6f6',2.8);
+      const bladeStart=at(lead,dx*5,dy*5), spine=at(lead,dx*39,dy*39);
+      stroke(c,[end,lead],'#212135',5.5);
+      shape(c,[at(bladeStart,-dy*2.7,dx*2.7),at(spine,-dy*1.8,dx*1.8),
+        tip,at(bladeStart,dy*2.4,-dx*2.4)],f.status?.upgrade>0?'#8edbff':'#c6cfdf',outline);
+      stroke(c,[at(bladeStart,dy,-dx),tip],'#f3f8ff',1.05);
       stroke(c,[at(lead,-dy*4,dx*4),at(lead,dy*4,-dx*4)],'#867e96',2.4);
       oval(c,lead,3.7,3.4,k.skin);
     }
