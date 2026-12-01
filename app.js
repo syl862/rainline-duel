@@ -404,7 +404,9 @@
 
   function playCombatSound(events) {
     if (!sound || !events.length) return;
-    if (events.some(event => event.type === "black-flash")) playTone(54, 0.21, 0.10, "triangle");
+    if (events.some(event => event.type === "super-release")) playTone(68, 0.24, 0.105, "triangle");
+    else if (events.some(event => event.type === "super")) playTone(181, 0.34, 0.045, "triangle");
+    else if (events.some(event => event.type === "black-flash")) playTone(54, 0.21, 0.10, "triangle");
     else if (events.some(event => event.type === "hit")) playTone(82, 0.11, 0.06, "triangle");
     else if (events.some(event => event.type === "block" || event.type === "parry")) playTone(370, 0.09, 0.03, "triangle");
     else if (events.some(event => event.type === "action" && event.move)) playTone(145, 0.06, 0.009, "triangle");
@@ -417,7 +419,7 @@
       while (now - clock >= stepMs && match.phase === "fight") {
         clock += stepMs;
         const inputs = readInputs(clock);
-        if (cpu) inputs[1] = cpu.read(match, 1);
+        if (cpu && !match.cutIn) inputs[1] = cpu.read(match, 1);
         match.step(inputs);
         playCombatSound(match.events);
       }

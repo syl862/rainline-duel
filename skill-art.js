@@ -226,7 +226,6 @@
         ring(c,x,y+27,16+54*progress,7+13*progress,tint,2.5);
         sparks(c,x,y,progress,tint,12,58,seed);
         break;
-      case 'super':
       case 'combo':
         ring(c,x,y,13+progress*20,22+progress*20,tint,1.5,-t*3,-t*3+4.6);
         break;
@@ -240,5 +239,123 @@
     }
     c.restore();
   }
-  globalThis.SkillArt={ready,aura,projectile,field,effect};
+  function rika(c, wind=0, strike=0, t=0, reach=124) {
+    const bone='#d0c9df', shadow='#80759e', ink='#191629';
+    const lean=strike*15-wind*5, bob=Math.sin(t*4)*2.5;
+    c.save();
+    c.translate(lean,bob);
+    c.beginPath();c.moveTo(-30,-50);
+    c.bezierCurveTo(-39,-22,7,-6,-10,13);
+    c.bezierCurveTo(26,5,7,-8,20,-28);
+    c.lineTo(18,-55);c.closePath();c.fillStyle=ink;c.fill();
+    path(c,[[-25,-63],[-41,-43],[-34,-23]],ink,13);
+    path(c,[[-25,-63],[-41,-43],[-34,-23]],shadow,8);
+    fill(c,[[-29,-77],[-14,-87],[21,-81],[32,-63],[15,-42],[6,-28],[-16,-44],[-28,-63]],ink);
+    fill(c,[[-27,-75],[-12,-83],[19,-77],[27,-63],[12,-44],[4,-34],[-14,-47],[-24,-63]],shadow);
+    fill(c,[[-18,-74],[-1,-79],[20,-71],[15,-56],[-3,-43],[-1,-59]],bone);
+    const elbow=[30+strike*16-wind*45,-56-wind*26];
+    const wrist=[42+strike*(reach-71)-wind*43,-39-wind*48+strike*4];
+    path(c,[[16,-70],elbow,wrist],ink,17);
+    path(c,[[16,-70],elbow,wrist],bone,11);
+    path(c,[[elbow[0]+1,elbow[1]+3],wrist],shadow,3);
+    for(let i=0;i<4;i++) {
+      const y=wrist[1]+i*4-6;
+      path(c,[[wrist[0]-1,y],[wrist[0]+9+i,y-4],[wrist[0]+14-i,y+2]],ink,3.6);
+      path(c,[[wrist[0]-1,y],[wrist[0]+8+i,y-4]],bone,2.1);
+    }
+    c.beginPath();c.moveTo(-30,-92);
+    c.quadraticCurveTo(-2,-120,28,-101);
+    c.quadraticCurveTo(46,-94,42,-82);
+    c.lineTo(39,-76);c.lineTo(14,-73);c.lineTo(-2,-80);c.lineTo(-30,-79);
+    c.closePath();c.fillStyle=ink;c.fill();
+    fill(c,[[-26,-92],[-7,-106],[11,-106],[34,-93],[42,-83],[36,-78],[18,-82],[-3,-89],[-26,-82]],bone);
+    path(c,[[-21,-94],[-4,-100],[11,-98],[23,-91]],shadow,2.4);
+    for(let i=0;i<4;i++) {
+      const x=15+i*5,y=-81+i*.8;
+      fill(c,[[x,y],[x+4,y+1],[x+1,y+6]],'#f0e7dc');
+    }
+    c.restore();
+  }
+
+  function cutIn(c, scene, fighters, drawPortrait, width, height) {
+    const time=scene.elapsed, progress=clamp(time/scene.duration,0,1);
+    const fade=Math.min(1,progress*13,(1-progress)*13+.18);
+    const palette={prism:'#b99bff',shear:'#f5667e',edge:'#bf96ed',pulse:'#ff796b'};
+    const frameW=scene.entries.length===1?780:515;
+    const left=(width-frameW*scene.entries.length)/2;
+    c.save();c.globalAlpha=fade;
+    c.fillStyle='#080915a8';c.fillRect(0,0,width,height);
+    for(const [index,entry] of scene.entries.entries()){
+      const fighter=fighters[entry.player], id=fighter.id, tint=palette[id];
+      const x=left+frameW*index+4,y=132,w=frameW-8,h=263;
+      const cx=x+w*.72,cy=y+123;
+      c.save();
+      const panel=[[x+22,y],[x+w,y],[x+w-18,y+h],[x,y+h]];
+      fill(c,panel,'#101122');
+      c.beginPath();c.moveTo(...panel[0]);for(const p of panel.slice(1))c.lineTo(...p);
+      c.closePath();c.clip();
+      for(let i=0;i<8;i++){
+        const py=y+8+i*32;
+        path(c,[[x+18,py],[x+w-12,py-14]],tint+'23',1);
+      }
+      drawPortrait(fighter.id,x+16,y+2,h*.91);
+      if(id==='prism'){
+        const converge=clamp(progress*1.6,0,1);
+        const d=76*(1-converge), pulse=15+converge*25;
+        glow(c,cx-d,cy+10,41,'#587cffaf','#e6f7ff');
+        glow(c,cx+d,cy-10,41,'#ff4276ad','#fff0f3');
+        if(converge>.42)glow(c,cx,cy,pulse*1.7,'#9450f1bb','#f9efff');
+        ring(c,cx,cy,53-converge*12,30-converge*6,tint,2,time*8,time*8+4.4,.4);
+      }else if(id==='shear'){
+        const scale=.78+progress*.22;
+        c.save();c.translate(cx,cy+37);c.scale(scale,scale);
+        glow(c,0,5,98,'#943051a0');
+        for(const level of [-55,-29,-4]){
+          const w=49+level*.33;
+          fill(c,[[-w-20,level+6],[-w+4,level-3],[0,level-19],[w-4,level-3],[w+20,level+6]],'#74374f');
+          path(c,[[-w-19,level+6],[0,level-15],[w+19,level+6]],'#ff8c9b',2);
+        }
+        path(c,[[-24,3],[-24,38],[24,38],[24,3]],'#bb465f',5);
+        ring(c,0,38,65+progress*24,12,'#ff839e',1.5);
+        c.restore();
+        const fingers=22-clamp(progress*3,0,1)*17;
+        for(const sign of [-1,1]){
+          const palm=cx-106+sign*fingers;
+          path(c,[[palm+sign*19,cy+46],[palm+sign*8,cy+19],[palm,cy+6]],'#e6b0a8',9);
+          path(c,[[palm,cy+6],[palm-sign*8,cy-12],[palm-sign*16,cy-30]],'#f5c9be',4);
+        }
+      }else if(id==='edge'){
+        glow(c,cx,cy,101,'#9364d18e');
+        const reveal=clamp((progress-.19)*2.1,0,1);
+        c.save();c.globalAlpha*=reveal;c.translate(cx+21,cy+72);c.scale(1.53,1.53);rika(c,0,0,time);c.restore();
+        fill(c,[[cx-126,cy+80],[cx-106,cy+48],[cx-88,cy+38],[cx-76,cy+17],
+          [cx-61,cy+25],[cx-74,cy+55],[cx-97,cy+84]],'#cda497');
+        ring(c,cx-79,cy+44,13,17,'#e8d8ff',3,0,TAU,-.3);
+        glow(c,cx-76,cy+32,20,'#c6a2ee77','#fff7e9aa');
+      }else{
+        glow(c,cx,cy,79,'#db455581','#ff928244');
+        for(let i=0;i<3;i++){
+          const radius=26+((progress+i*.29)%1)*62;
+          ring(c,cx,cy,radius,radius*.56,tint,1.6,-1.1,4.5,-.4);
+        }
+        for(const side of [-1,1]){
+          const fx=cx+side*(27-progress*7);
+          fill(c,[[fx-15,cy+12],[fx-14,cy-13],[fx-5,cy-23],[fx+11,cy-19],[fx+17,cy+3],
+            [fx+9,cy+16]],'#d99583');
+          path(c,[[fx-10,cy-12],[fx+11,cy-12],[fx+13,cy+3]],'#ffd1b9',2);
+        }
+      }
+      const labelSize=scene.entries.length===1?43:32;
+      c.fillStyle='#090a18e6';c.fillRect(x,y+h-74,w,74);
+      c.textAlign='left';c.textBaseline='middle';
+      c.font='600 13px system-ui, sans-serif';c.fillStyle=tint;c.fillText(Fight.fighters[id].name,x+25,y+h-55);
+      c.font='800 '+labelSize+'px system-ui, sans-serif';c.fillStyle='#fff1fb';c.fillText(entry.action.name,x+25,y+h-25);
+      c.restore();
+      path(c,[panel[0],panel[1]],tint,2);
+      path(c,[panel[3],panel[2]],tint+'95',1.7);
+      path(c,[[x+22,y+h+9],[x+22+(w-43)*progress,y+h+9]],tint,2);
+    }
+    c.restore();
+  }
+  globalThis.SkillArt={ready,aura,projectile,field,effect,cutIn,rika};
 })();

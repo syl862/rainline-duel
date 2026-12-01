@@ -459,3 +459,51 @@ test("fixed-step mixed controls maintain finite state for all sixteen pairings",
     }
   }
 });
+
+test("all four cinematic supers freeze the round and release exactly once before control resumes", () => {
+  const choices = [
+    ["prism", .65, p => null],
+    ["shear", .75, p => p.status.field],
+    ["edge", .55, p => p.status.summon],
+    ["pulse", .45, p => p.status.armor],
+  ];
+  for (const [id, duration, status] of choices) {
+    const m = pair(id, "shear", 490, 740);
+    const [p, opponent] = m.players;
+    m.startAction(opponent, "wave", -1);
+    advance(m, 17);
+    const incoming = m.projectiles[0];
+    assert(incoming, id);
+    p.meter = 100;
+    step(m, "super", "", "attack");
+    assert.equal(m.cutIn.duration, duration);
+    assert(m.invulnerable(p));
+    assert.equal(p.meter, 0);
+    const snapshot = [m.now, m.time, incoming.x, incoming.life, p.hp, opponent.action.age];
+    const events = [];
+    const frames = Math.round(duration / config.step);
+    for (let i = 0; i < frames; i++) events.push(...step(m, "skill", "right", "dash", "left"));
+    assert.deepEqual([m.now, m.time, incoming.x, incoming.life, p.hp, opponent.action.age], snapshot);
+    assert.equal(m.cutIn, null);
+    assert.equal(p.action, null);
+    assert(!p.buffer.has("skill"));
+    assert.equal(events.filter(e => e.type === "super-release").length, 1);
+    if (id === "prism") assert.equal(m.projectiles.filter(q => q.type === "beam").length, 1);
+    else assert(status(p));
+    step(m, "", "left");
+    assert(m.now > snapshot[0]);
+  }
+});
+
+test("supers accepted on the same simulation step share the cut-in and both resolve", () => {
+  const m = pair("edge", "pulse");
+  m.players.forEach(p => { p.meter = 100; });
+  step(m, "super", "", "super");
+  assert.deepEqual(m.cutIn.entries.map(e => e.player), [0, 1]);
+  assert.equal(m.cutIn.duration, .55);
+  assert(!m.players[0].status.summon && !m.players[1].status.armor);
+  const events = advance(m, 66);
+  assert.equal(events.filter(e => e.type === "super-release").length, 2);
+  assert(m.players[0].status.summon && m.players[1].status.armor);
+  assert.equal(m.cutIn, null);
+});

@@ -216,12 +216,11 @@
     }
     c.restore();
   }
-  function summon(c,s,index,t) {
+  function summon(c,s,t) {
     const a=s.action, forward=a?.facing??s.facing??1;
     const swing=a?.phase==='active'?Math.min(1,(a.age-a.startup)/(a.active||.1)*2):0;
-    const charging=a?.phase==='startup'?Math.min(1,a.age/a.startup):0;
-    const reach=33+Math.max(0,swing)*((a?.range||90)-40)-charging*26;
-    const bob=Math.sin(t*4.1)*4;
+    const charging=a?.phase==='startup'?Math.min(1,a.age/a.startup):a?.phase==='active'?1-Math.max(0,swing):0;
+    const recovery=a?.phase==='recovery'?limit(1-(a.age-a.startup-a.active)/a.recovery,0,1):0;
     c.save(); c.translate(s.x,FLOOR-(s.y||0)-7); c.scale(forward,1);
     c.globalAlpha=s.interrupted>0?.33:.83;
     if(s.action?.phase==='startup') {
@@ -234,15 +233,8 @@
     const aura=c.createRadialGradient(0,-44,4,0,-44,74);
     aura.addColorStop(0,'#9c78eb60');aura.addColorStop(1,'#4f58bc00');
     c.fillStyle=aura;c.fillRect(-74,-118,148,148);
-    c.translate(0,bob);
-    poly(c,'#262b52',[-13,-75],[15,-69],[28,-48],[23,-25],[12,-14],[9,1],[-11,-16],[-21,-21],[-31,-45]);
-    poly(c,'#4a5382',[-16,-64],[16,-67],[25,-48],[13,-37],[6,-21],[-13,-27],[-21,-44]);
-    poly(c,'#9ea4d1',[-14,-82],[-4,-91],[8,-92],[17,-83],[20,-71],[9,-60],[-8,-65],[-16,-73]);
-    poly(c,'#252844',[-13,-76],[16,-79],[13,-67],[4,-64],[-8,-69]);
-    line(c,index===1?'#ffd0ae':'#e7d3ff',2,[-10,-75],[11,-77]);
-    line(c,'#4b4f83',9,[-15,-60],[-35,-43],[-26,-23]);
-    line(c,'#a2ace4',7,[13,-60],[22+reach*.34,-45-charging*12],[reach,a?.grab?-21:-46]);
-    for(const n of [0,1,2])line(c,'#d0c1f3',1.8,[reach-2,-47+n*3],[reach+7,-46+n*4],[reach+4,-42+n*4]);
+    const strike=Math.max(swing,recovery);
+    SkillArt.rika(c,charging,strike,t,a?.range);
     c.restore();
   }
   function draw(canvas,match,t=0,selection=['prism','shear'],opponentLabel='2P') {
@@ -258,7 +250,7 @@
       if(p.status?.field>0) {
         SkillArt.field(c,p.x,FLOOR,fightTime,p.status.fieldFinish);
       }
-      if(p.status?.summon) summon(c,p.status.summon,i,fightTime);
+      if(p.status?.summon) summon(c,p.status.summon,fightTime);
       const y=FLOOR-(p.y||0), action=p.action;
       SkillArt.aura(c,p,y,fightTime);
       if(action?.id!=='pull' && action?.phase==='startup' && action.range>45) {
@@ -289,6 +281,17 @@
       const marked=e.type==='mark'?players[e.target]:null;
       if(marked) SkillArt.effect(c,{...e,x:marked.x,y:marked.y+50},FLOOR,fightTime);
       else SkillArt.effect(c,e,FLOOR,fightTime);
+    }
+    if(match?.cutIn) {
+      SkillArt.cutIn(c,match.cutIn,players,(id,x,y,size)=>{
+        if(portraitArt?.naturalWidth){
+          const [sx,sy,s]=portraits[id];
+          c.drawImage(portraitArt,sx,sy,s,s,x,y,size,size);
+        }else{
+          c.save();c.translate(x+size*.47,y+size*.9);c.scale(2,2);
+          body(c,{id,facing:1,y:0},0,0,true);c.restore();
+        }
+      },W,H);
     }
   }
   function portrait(canvas,id) {

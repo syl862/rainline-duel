@@ -23,6 +23,8 @@
     pulse: { name: "虎杖悠仁", role: "贴身快攻 · 节奏黑闪", color: "#ff986c", hp: 210, speed: 264 },
   });
 
+  const superCutIns = Object.freeze({ prismSuper: .65, shearSuper: .75, edgeSuper: .55, pulseSuper: .45 });
+
   function move(name, startup, active, recovery, damage, range, extra = {}) {
     return { name, startup, active, recovery, damage, range, stun: 0.27, level: "mid", push: 12, ...extra };
   }
@@ -125,6 +127,7 @@
       this.pending = [];
       this.hitstop = 0;
       this.dashCross = null;
+      this.cutIn = null;
     }
 
     nextRound() {
@@ -147,6 +150,10 @@
     step(inputs = []) {
       this.events = [];
       if (this.phase !== "fight") return;
+      if (this.cutIn) {
+        this.advanceCutIn();
+        return;
+      }
       const dt = config.step;
       this.now += dt;
       this.roundTicks++;
@@ -163,6 +170,13 @@
 
       this.effects = this.effects.filter((effect) => (effect.life -= dt) > epsilon);
       for (const p of this.players) this.updatePlayer(p);
+      if (!flashes.some(Boolean)) {
+        for (let i = 0; i < 2; i++) this.trySuper(this.players[i], this.players[1 - i]);
+      }
+      if (this.cutIn) {
+        this.finishCheck();
+        return;
+      }
       for (let i = 0; i < 2; i++) {
         this.control(this.players[i], this.players[1 - i], controls[i], flashes[i]);
       }
@@ -210,6 +224,30 @@
       return { held, pressed };
     }
 
+    trySuper(p, opponent) {
+      if (!p.buffer.has("super") || p.meter < config.maxMeter - epsilon || p.y || p.blockstun ||
+        this.incapacitated(p) || this.activeSuper(p)) return;
+      if (p.action && (p.action.super || !p.action.connected || opponent.stun <= epsilon)) return;
+      p.buffer.delete("super");
+      const facing = towards(p.x, opponent.x) || p.facing;
+      this.startAction(p, p.id + "Super", facing);
+    }
+
+    advanceCutIn() {
+      const scene = this.cutIn;
+      scene.elapsed = Math.min(scene.duration, scene.elapsed + config.step);
+      if (scene.elapsed < scene.duration - epsilon) return;
+      this.cutIn = null;
+      for (const { player: index, action } of scene.entries) {
+        const p = this.players[index];
+        if (p.action !== action) continue;
+        p.action = null;
+        if (action.projectile) this.spawnProjectile(p, action);
+        if (action.status) this.activateStatus(p, action);
+        this.emit("super-release", p, { move: action.id, name: action.name });
+      }
+    }
+
     updatePlayer(p) {
       const dt = config.step;
       const s = p.status;
@@ -254,6 +292,10 @@
         if (this.now - buffered.time > limit + epsilon) p.buffer.delete(key);
       }
     }
+    incapacitated(p) {
+      return p.knockdown || p.rise || p.landDown || p.stun || p.status.exhausted || p.emptyPending && !p.action;
+    }
+
     control(p, opponent, input, flashing) {
       const s = p.status;
       const b = p.buffer;
@@ -267,8 +309,7 @@
         for (const key of ["up", "dash"]) if (b.has(key)) p.wake.set(key, b.get(key));
         if (h.has("guard")) p.wake.set("guard", { down: h.has("down") });
       }
-      const disabled = p.knockdown || p.rise || p.landDown || p.stun || s.exhausted || p.emptyPending && !p.action;
-      if (disabled) return;
+      if (this.incapacitated(p)) return;
       if (p.wakeReady) {
         p.wakeReady = false;
         p.wakeProtection = config.wakeGrace;
@@ -294,7 +335,6 @@
       const attack = b.get("attack");
       const dash = b.get("dash");
       const skill = b.get("skill");
-      const superInput = b.get("super");
       const air = p.y > 0;
       const working = p.action;
       const chain = working?.connected ? working.id : p.linkUntil >= this.now ? p.linkId : "";
@@ -304,13 +344,6 @@
       const forward = attack && direction(attack) > 0;
       const cancel = (ids) => confirmed && ids.includes(chain);
       const consume = (...keys) => keys.forEach((key) => b.delete(key));
-
-      if (superInput && !air && (free || confirmed && !working.super) &&
-        p.meter >= config.maxMeter - epsilon && !this.activeSuper(p)) {
-        consume("super");
-        this.startAction(p, p.id + "Super");
-        return;
-      }
 
       if (p.id === "edge" && !air && attack && dash && Math.abs(attack.time - dash.time) <= config.chord + epsilon) {
         const dir = direction(attack) || direction(dash) || horizontalInput * p.facing;
@@ -442,7 +475,12 @@
       this.emit(m.super ? "super" : "action", p, { move: id, name: m.name });
       if (action.line) this.queueLine(p, action);
       if (action.glow) this.effect("combo", p, p.x, p.y + 76, 0.32);
-      if (m.super) this.effect("super", p, p.x, p.y + 52, action.startup);
+      if (superCutIns[id]) {
+        const duration = superCutIns[id];
+        this.cutIn ??= { entries: [], elapsed: 0, duration: 0 };
+        this.cutIn.entries.push({ player: p.index, action });
+        this.cutIn.duration = Math.max(this.cutIn.duration, duration);
+      }
       return true;
     }
 
@@ -757,7 +795,8 @@
     }
     invulnerable(p) {
       const span = p.action?.invuln;
-      return p.knockdown || p.rise || p.wakeProtection > epsilon || (span && p.action.phase !== "recovery" &&
+      return p.knockdown || p.rise || p.wakeProtection > epsilon ||
+        this.cutIn?.entries.some(entry => entry.player === p.index) || (span && p.action.phase !== "recovery" &&
         p.action.age >= span[0] - epsilon && p.action.age <= span[1] + epsilon);
     }
 
