@@ -75,6 +75,11 @@
         }
         return input;
       }
+      if(this.normal&&me.readSuccessUntil>now&&!me.action&&!me.blockstun&&gap<ranges[me.id]){
+        this.guardUntil=0;
+        pressed.add('attack');
+        return input;
+      }
       if(now<this.guardUntil&&!pressed.size) {
         held.add('guard');
         if(this.crouch) held.add('down');

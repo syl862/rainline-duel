@@ -121,6 +121,11 @@
     const tips = document.createElement("p");
     tips.textContent = "后＋技能 对空　空中下＋普攻 砸地　下＋技能 五条苍／乙骨紫球／宿傩横斩　宿傩前＋技能 捌　里香追敌，乙骨出招时自动协同，大招键＋技能键指挥里香压制";
     guide.append(tips);
+    if (mode === "local" || mode === "cpu") {
+      const readTip = document.createElement("p");
+      readTip.textContent = "看破：2.4 秒内连续挡住同一招普攻，对手会露出破绽。进攻时可换招、停手或贴身抓取。";
+      guide.append(readTip);
+    }
   }
 
   function clearInput() {
@@ -212,6 +217,8 @@
   function statusText(player) {
     const status = player.status ?? {};
     const pieces = [];
+    if (player.guardRead?.until >= match.now) pieces.push("再挡「" + Fight.moves[player.guardRead.move].name + "」可看破");
+    if (player.readSuccessUntil > match.now) pieces.push("看破成功");
     if (status.exhausted) pieces.push("咒力耗尽");
     else if (player.energy < 25) pieces.push("⚠ 低咒力");
     if (player.id === "prism" && status.infinityReady) pieces.push("无下限可用");

@@ -1045,6 +1045,24 @@
       if (result === "miss" || target.comboFall) return;
       const x = target.x, y = target.y + 50;
       if (result === "block") {
+        // A defender remembers the last basic strike they actually blocked.
+        if (!this.lastTrain && !this.puddle && action && m.id.startsWith(source.id) &&
+          /(?:1|2|3|Front|Low|Air|Late)$/.test(m.id)) {
+          const read = target.guardRead;
+          if (read?.move === m.id && read.until >= this.now) {
+            target.guardRead = null;
+            target.readSuccessUntil = this.now + .55;
+            target.blockstun = 0;
+            source.action = null;
+            source.stun = Math.max(source.stun, .32);
+            source.linkUntil = 0;
+            source.buffer.clear();
+            this.effect("parry", target, x, y, .32);
+            this.emit("parry", target, { target: source.index, move: m.id });
+            return;
+          }
+          target.guardRead = { move: m.id, until: this.now + 2.4 };
+        }
         target.blockstun = Math.max(target.blockstun, m.super ? .23 : .15);
         this.push(source, target, facing, m.line === "horizontal" ? 0 : 29);
         this.hitstop = Math.max(this.hitstop, .025);
@@ -1075,6 +1093,7 @@
       }
 
       const scale = m.unscaled ? 1 : getScale(target.combo);
+      target.guardRead = null;
       this.damage(source, target, m, (m.damage + (impact.counter ? m.counterBonus : 0) + (impact.punish ? m.punishBonus : 0)) * scale, impact.sourceMeterLocked, impact.targetMeterLocked);
       target.combo++;
       this.trackPressure(target);
@@ -1353,7 +1372,9 @@
 
     strikeRelic(source, facing, speed, lift) {
       const ball = this.relic;
-      ball.vx = facing * speed;
+      // A first touch advances the relic. A follow-up can finish the shot.
+      const firstTouch = ball.striker === undefined;
+      ball.vx = facing * speed * (firstTouch ? .50 : 1);
       ball.vy = lift;
       ball.striker = source.index;
       this.effect("hit", source, ball.x, ball.y, .16, { facing });
@@ -1368,7 +1389,7 @@
       if (ball.y <= 29) {
         ball.y = 29;
         ball.vy = ball.vy < -65 ? -ball.vy * .38 : 0;
-        ball.vx *= .993;
+        ball.vx *= .976;
       }
       ball.x += ball.vx * dt;
       for (const p of this.players) {

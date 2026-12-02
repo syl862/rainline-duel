@@ -935,3 +935,26 @@ test("holding guard after Gojo's third palm blocks the next opening palm", () =>
   }
   assert(blocked);
 });
+
+test("blocking two identical openers creates a real punish for every fighter", () => {
+  for (const id of Object.keys(fighters)) {
+    const m = pair(id, "pulse", 985, 1035);
+    step(m, "attack", "", "", "guard");
+    advance(m, 65, "", "guard");
+    assert.equal(m.players[1].guardRead.move, id + "1");
+    step(m, "attack", "", "", "guard");
+    for(let i=0;i<30&&!m.players[1].readSuccessUntil;i++) step(m,"","","","guard");
+    assert.ok(m.players[0].stun > .25, id);
+    step(m,"","","attack");
+    assert.ok(advance(m,25).some(e=>e.type==="hit"&&e.player===1), id);
+  }
+});
+
+test("a midfield opening punch cannot coast into an empty goal", () => {
+  const m = new Match(["pulse","shear"], {lastTrain:true});
+  m.players[1].x=100;
+  m.strikeRelic(m.players[0],1,610,235);
+  advance(m,600);
+  assert.equal(m.phase,"fight");
+  assert.ok(m.relic.x>750 && m.relic.x<1032);
+});
