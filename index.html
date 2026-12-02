@@ -6,12 +6,12 @@
   <meta name="theme-color" content="#100c10">
   <title>咒术回站</title>
   <link rel="stylesheet" href="style.css">
-  <script src="combat.js?v=escape1" defer></script>
+  <script src="combat.js?v=puddle1" defer></script>
   <script src="fighter-art.js?v=palm2" defer></script>
   <script src="skill-art.js?v=palm2" defer></script>
-  <script src="stage.js?v=palm2" defer></script>
-  <script src="cpu.js?v=palm2" defer></script>
-  <script src="app.js?v=palm2" defer></script>
+  <script src="stage.js?v=puddle1" defer></script>
+  <script src="cpu.js?v=puddle1" defer></script>
+  <script src="app.js?v=puddle1" defer></script>
 </head>
 <body>
   <main class="shell">
@@ -28,11 +28,12 @@
       <div id="title-screen" class="title-screen">
         <div>
           <p class="kicker">JUJUTSU STATION</p>
-          <h1>雨线<span>交锋</span></h1>
+          <h1>咒术<span>回站</span></h1>
           <p class="title-copy">四位斗士在雨夜交手。先赢两回合即可拿下整场对决。</p>
           <div class="actions">
             <button id="cpu-mode" class="primary" type="button">挑战电脑</button>
             <button id="local-mode" class="secondary" type="button">同键盘双人</button>
+            <button id="puddle-mode" class="secondary" type="button">积水反斩挑战</button>
           </div>
         </div>
       </div>
@@ -47,7 +48,8 @@
           </fieldset>
         </div>
         <fieldset class="roster"><legend>玩家 1</legend><div id="player-one-roster" class="cards"></div></fieldset>
-        <fieldset class="roster"><legend id="opponent-label">对手</legend><div id="player-two-roster" class="cards"></div></fieldset>
+        <fieldset id="opponent-roster" class="roster"><legend id="opponent-label">对手</legend><div id="player-two-roster" class="cards"></div></fieldset>
+        <p id="challenge-tip" hidden>宿傩的横斩会染红站台中央的积水。双方都能按 K 穿过水痕，朝位移方向放出短斩。每回合只可借用一次，短斩可跳可挡。</p>
         <div class="actions select-actions">
           <button id="start-match" class="primary" type="button">进入战斗</button>
           <button id="selection-back" class="secondary" type="button">返回</button>

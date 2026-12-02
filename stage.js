@@ -258,6 +258,20 @@
     if(players.some(p=>p.status?.field>0)){
       c.fillStyle='#10061255'; c.fillRect(0,0,W,H);
     }
+    const puddle=match?.puddle;
+    if(puddle&&puddle.state!=='spent'){
+      const charged=puddle.state==='charged', x=puddle.x;
+      disc(c,x,FLOOR+5,46,8,charged?'#ff436766':'#537b944d');
+      line(c,charged?'#ffc3cc':'#98c0d16b',charged?2.5:1.5,[x-40,FLOOR+5],[x+40,FLOOR+5]);
+      if(charged){
+        c.save();
+        c.font='bold 15px sans-serif';
+        c.textAlign='center';
+        c.fillStyle='#ffdde2';
+        c.fillText('K 穿过水痕',x,FLOOR+34);
+        c.restore();
+      }
+    }
     for(const e of match?.effects||[]) if(e.type==='diagonal'||e.type==='horizontal-warning') SkillArt.effect(c,e,FLOOR,fightTime);
     players.forEach((p,i)=>{
       const prev=interpolation?.previous[i], drawBetween=prev?.player===p && Math.abs(prev.x-p.x)<24;

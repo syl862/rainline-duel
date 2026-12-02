@@ -155,14 +155,17 @@
     cpu = null;
     paused = false;
     setScreen("select");
+    byId("challenge-tip").hidden = next !== "puddle";
+    byId("opponent-roster").hidden = next === "puddle";
     byId("mode-label").textContent = next === "cpu" ? "挑战电脑" : "同键盘双人";
     byId("opponent-label").textContent = next === "cpu" ? "选择电脑对手" : "玩家 2";
     byId("difficulty-controls").hidden = next !== "cpu";
+    if (next === "puddle") byId("mode-label").textContent = "单人挑战 · 积水反斩";
     byId("player-one-roster").querySelector('[aria-pressed="true"]').focus();
   }
 
   function sideName(side) {
-    return side === 0 ? "1P" : mode === "cpu" ? "CPU" : "2P";
+    return side === 0 ? "1P" : mode === "local" ? "2P" : "CPU";
   }
 
   function buildHud() {
@@ -267,8 +270,9 @@
   function startMatch() {
     resumeAudio();
     difficulty = document.querySelector('input[name="difficulty"]:checked').value;
-    match = new Fight.Match([...selection]);
-    cpu = mode === "cpu" ? new CPU(difficulty) : null;
+    const puddleChallenge = mode === "puddle";
+    match = new Fight.Match(puddleChallenge ? [selection[0], "shear"] : [...selection], { puddleChallenge });
+    cpu = mode === "local" ? null : new CPU(puddleChallenge ? "normal" : difficulty);
     paused = false;
     setScreen("fight");
     for (const [side, player] of match.players.entries()) {
@@ -456,6 +460,7 @@
   showKeys();
   byId("home-button").addEventListener("click", goHome);
   byId("cpu-mode").addEventListener("click", () => selectMode("cpu"));
+  byId("puddle-mode").addEventListener("click", () => selectMode("puddle"));
   byId("local-mode").addEventListener("click", () => selectMode("local"));
   byId("selection-back").addEventListener("click", goHome);
   byId("start-match").addEventListener("click", startMatch);

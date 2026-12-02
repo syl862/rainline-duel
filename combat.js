@@ -135,8 +135,12 @@
     };
   }
 
+  const puddleX = config.width / 2;
+  const puddleSlash = { ...moves.wave, id: "puddleSlash", damage: 9, stun: .19, counterBonus: 0 };
+
   class Match {
-    constructor(ids) {
+    constructor(ids, { puddleChallenge = false } = {}) {
+      this.puddleChallenge = puddleChallenge;
       this.ids = ids.slice(0, 2).map((id) => Object.hasOwn(fighters, id) ? id : "prism");
       this.round = 1;
       this.wins = [0, 0];
@@ -159,6 +163,7 @@
       this.dashCross = null;
       this.cutIn = null;
       this.clutch = null;
+      this.puddle = this.puddleChallenge ? { x: puddleX, state: "waiting" } : null;
     }
 
     nextRound() {
@@ -219,7 +224,9 @@
       for (const p of this.players) {
         this.advance(p);
       }
-      if (!this.resolveDashCross(origins)) this.separate();
+      const crossedFighter = this.resolveDashCross(origins);
+      this.checkPuddleCrossing(origins);
+      if (!crossedFighter) this.separate();
       for (const p of this.players) {
         const opponent = this.players[1 - p.index];
         p.facing = towards(p.x, opponent.x) || p.facing;
@@ -878,9 +885,31 @@
       });
     }
 
+    checkPuddleCrossing(origins) {
+      if (this.puddle?.state !== "charged") return;
+      const x = this.puddle.x;
+      const crossing = this.players.filter(p => {
+        const start = origins[p.index], facing = p.action?.facing;
+        return p.action?.dash && p.action.phase === "active" && !p.y &&
+          (start - x) * facing <= 0 && (p.x - x) * facing >= 0 &&
+          (p.x - start) * facing > 0;
+      });
+      // If both reach the seam on the same tick, use the earlier crossing within the step.
+      const fraction = p => Math.abs((x - origins[p.index]) / (p.x - origins[p.index]));
+      crossing.sort((a, b) => fraction(a) - fraction(b));
+      const source = crossing[0];
+      if (!source) return;
+      const facing = source.action.facing;
+      const line = { x, x2: x + 250 * facing, y: 27, width: 10, facing, horizontal: true, bounded: true };
+      const delay = .28;
+      const warning = this.effect("horizontal-warning", source, x, line.y, delay, line);
+      this.puddle.state = "spent";
+      this.pending.push({ type: "line", due: this.now + delay, source, move: puddleSlash, line, warning, facing });
+    }
+
     updatePending(impacts) {
       this.pending = this.pending.filter(entry => {
-        if (entry.line?.horizontal && entry.source.action !== entry.move) {
+        if (entry.move?.id === "wave" && entry.line?.horizontal && entry.source.action !== entry.move) {
           this.effects = this.effects.filter(effect => effect !== entry.warning);
           return false;
         }
@@ -890,6 +919,7 @@
           const line = entry.line;
           this.effects = this.effects.filter(effect => effect !== entry.warning);
           this.effect(line.horizontal ? "horizontal-hit" : "diagonal-hit", entry.source, line.x, line.y, line.horizontal ? .12 : .24, line);
+          if (entry.move.id === "wave" && this.puddle?.state === "waiting") this.puddle.state = "charged";
           if (this.lineHits(line, target)) impacts.push({ ...entry, target });
           const summon = target.status.summon;
           if (summon?.action?.phase === "startup" && this.lineHits(line, summon)) {
@@ -912,7 +942,9 @@
     }
 
     lineHits(line, target) {
-      if (line.horizontal) return target.y + 6 <= line.y + line.width;
+      if (line.horizontal) return target.y + 6 <= line.y + line.width &&
+        (!line.bounded || (target.x - line.x) * line.facing >= 0 &&
+          (target.x - line.x2) * line.facing <= 0);
       const low = target.y + 6;
       if (low > line.y2) return false;
       const high = Math.min(line.y2, target.y + (target.crouching ? 60 : 105));

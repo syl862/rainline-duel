@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 require("./combat.js");
+require("./cpu.js");
 
 const { Match, config, fighters, moves } = globalThis.Fight;
 const keys = text => text.split(" ").filter(Boolean);
@@ -38,6 +39,66 @@ function until(match, type, move, limit = 240) {
   }
   assert.fail("Missing combat event " + type + " " + (move || ""));
 }
+
+function chargedPuddle() {
+  const match = new Match(["pulse", "shear"], { puddleChallenge: true });
+  step(match, "", "", "skill", "down");
+  assert.equal(match.puddle.state, "waiting");
+  advance(match, 120);
+  assert.equal(match.puddle.state, "charged");
+  return match;
+}
+
+test("the challenge CPU opens with a telegraphed wave and charges the puddle", () => {
+  const match = new Match(["pulse", "shear"], { puddleChallenge: true });
+  const cpu = new globalThis.CPU();
+  for (let i = 0; i < 180 && match.puddle.state === "waiting"; i++) {
+    match.step([input(), cpu.read(match)]);
+  }
+  assert.equal(match.puddle.state, "charged");
+  assert.equal(new Match(["pulse", "shear"]).puddle, null);
+});
+
+test("walking leaves the puddle charged and crossing with K spends it once per round", () => {
+  const match = chargedPuddle();
+  const [player, rival] = match.players;
+  player.x = match.puddle.x - 16;
+  rival.x = match.puddle.x + 155;
+  advance(match, 16, "right");
+  assert.ok(player.x > match.puddle.x);
+  assert.equal(match.puddle.state, "charged");
+  player.x = match.puddle.x - 38;
+  step(match, "dash", "right");
+  until(match, "hit", "puddleSlash");
+  assert.equal(match.puddle.state, "spent");
+  step(match, "", "", "skill", "down");
+  assert.ok(advance(match, 120).some(event => event.move === "wave"));
+  assert.equal(match.puddle.state, "spent");
+  match.startRound();
+  assert.equal(match.puddle.state, "waiting");
+});
+
+test("the CPU can take the puddle and its directional slash can be blocked or jumped", () => {
+  for (const response of ["guard", "up", "behind", "out of range"]) {
+    const match = chargedPuddle();
+    const x = match.puddle.x;
+    match.players[1].x = x + 32;
+    match.players[0].x = x - 135;
+    step(match, "", "", "dash", "left");
+    for (let i = 0; i < 40 && match.puddle.state === "charged"; i++) step(match);
+    assert.equal(match.puddle.state, "spent");
+    const queued = match.pending.find(entry => entry.move.id === "puddleSlash");
+    assert.equal(queued.source.index, 1);
+    assert.equal(queued.facing, -1);
+    if (response === "behind") match.players[0].x = x + 160;
+    if (response === "out of range") match.players[0].x = x - 280;
+    const hp = match.players[0].hp;
+    const events = [...step(match, response === "up" ? "up" : "", response === "guard" ? "guard" : ""),
+      ...advance(match, 50, response === "guard" ? "guard" : "")];
+    assert.equal(match.players[0].hp, hp, response);
+    assert.equal(events.some(event => event.type === "block" && event.move === "puddleSlash"), response === "guard");
+  }
+});
 
 test("all four early-buffered ground strings confirm three hits from their opening reach", () => {
   for (const id of Object.keys(fighters)) {
