@@ -221,8 +221,9 @@
     const smooth=n=>{const u=limit(n,0,1);return u*u*(3-2*u);};
     const active=a ? (a.age-a.startup)/a.active : 0;
     const charging=a ? (a.phase==='startup' ? smooth(a.age/a.startup) : 1-smooth(active/.38)) : 0;
-    const strike=a ? smooth(active/.38)*(1-.20*smooth(active))*
-      (1-smooth((a.age-a.startup-a.active)/a.recovery)) : 0;
+    const release=a ? limit((a.age-a.startup-a.active)/a.recovery,0,1) : 0;
+    const strike=a ? smooth(active/.32)*(1-smooth((release-.18)/.78)) : 0;
+    const recoil=a ? smooth(release/.50)*(1-smooth((release-.50)/.50)) : 0;
     c.save(); c.translate(s.x,FLOOR-(s.y||0)-7); c.scale(forward,1);
     c.globalAlpha=s.interrupted>0?.33:.83;
     if(s.action?.phase==='startup') {
@@ -237,7 +238,7 @@
     const aura=c.createRadialGradient(0,-44,4,0,-44,74);
     aura.addColorStop(0,'#9c78eb60');aura.addColorStop(1,'#4f58bc00');
     c.fillStyle=aura;c.fillRect(-74,-118,148,148);
-    SkillArt.rika(c,charging,strike,t,a?.range,a?.grab);
+    SkillArt.rika(c,charging,strike,t,a?.range,a?.grab,recoil);
     c.restore();
   }
   function draw(canvas,match,t=0,selection=['prism','shear'],opponentLabel='2P',interpolation) {
@@ -263,6 +264,9 @@
       const tint=i===0?'#7de4ef':'#efae6b', shadow=limit(1-elevation/270,.42,1);
       disc(c,x,FLOOR+4,27*shadow,4,'#0b101cbb');
       line(c,tint,1.7,[x-13,FLOOR+7],[x+13,FLOOR+7]);
+      if(p.comboRecovering&&p.wakeProtection>0&&p.hp>0){
+        SkillArt.wakeRipple(c,x,FLOOR+3,p.wakeProtection/Fight.config.comboWakeGrace,fightTime);
+      }
       if(p.status?.field>0) {
         SkillArt.field(c,p.x,FLOOR,fightTime,p.status.fieldFinish);
       }

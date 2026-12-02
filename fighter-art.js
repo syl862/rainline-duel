@@ -37,6 +37,11 @@
   };
   // Each keyframe sets hips, shoulder, wrists and planted feet.
   const authored = {
+    wave:[
+      [[-10,-40],[-5,-72],[7,-60],[-19,-41],[22,0],[-24,0]],
+      [[9,-43],[24,-69],[67,-55],[-12,-47],[35,0],[-24,0]],
+      [[9,-42],[20,-71],[41,-38],[-9,-44],[34,0],[-24,0]],
+    ],
     prism1:[
       [[-7,-51],[-4,-83],[10,-75],[-14,-59],[19,0],[-21,0]],
       [[3,-51],[13,-83],[51,-80],[-9,-63],[23,0],[-21,0]],
@@ -184,6 +189,11 @@
       const coil=startup*.64, contact=startup+active*.18, exit=startup+active*.83;
       if(age<coil)return blend(p,wind,ease(age/coil));
       if(age<contact)return blend(wind,impact,ease((age-coil)/(contact-coil)));
+      if(a.id==='wave'){
+        const ending=startup+active+recovery;
+        if(age<contact+.115)return blend(impact,recoil,ease((age-contact)/.115));
+        return blend(recoil,p,ease((age-contact-.115)/(ending-contact-.115)));
+      }
       if(age<exit)return blend(impact,recoil,ease((age-contact)/(exit-contact)));
       return blend(recoil,p,ease((age-exit)/(active*.17+recovery)));
     }

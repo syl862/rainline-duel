@@ -276,6 +276,7 @@
       const dt = config.step;
       const s = p.status;
       for (const key of ["stun", "blockstun", "rise", "wakeProtection"]) p[key] = Math.max(0, p[key] - dt);
+      if (!p.wakeProtection) p.comboRecovering = false;
       if (p.knockdown > 0) {
         p.knockdown = Math.max(0, p.knockdown - dt);
         if (p.knockdown <= epsilon) {
@@ -338,6 +339,7 @@
       if (p.wakeReady) {
         p.wakeReady = false;
         p.wakeProtection = p.comboFall ? config.comboWakeGrace : config.wakeGrace;
+        p.comboRecovering = !!p.comboFall;
         p.comboFall = false;
       }
       if (p.wake.size) {
@@ -507,7 +509,7 @@
         phase: "startup", facing, sharpened, fromY: p.y,
       };
       p.action = action;
-      if (!m.dash) p.wakeProtection = 0;
+      if (!m.dash || p.comboRecovering) p.wakeProtection = 0;
       p.linkId = "";
       p.linkUntil = 0;
       this.emit(m.super ? "super" : "action", p, { move: id, name: m.name });
@@ -601,6 +603,7 @@
           if (p.landDown) {
             p.knockdown = Math.max(p.knockdown, p.landDown);
             p.landDown = 0;
+            if (p.comboFall) this.comboLanding(p);
           }
         }
       }
@@ -842,7 +845,7 @@
         if (entry.type === "line") {
           const line = entry.line;
           this.effects = this.effects.filter(effect => effect !== entry.warning);
-          this.effect(line.horizontal ? "horizontal-hit" : "diagonal-hit", entry.source, line.x, line.y, .24, line);
+          this.effect(line.horizontal ? "horizontal-hit" : "diagonal-hit", entry.source, line.x, line.y, line.horizontal ? .12 : .24, line);
           if (this.lineHits(line, target)) impacts.push({ ...entry, target });
           const summon = target.status.summon;
           if (summon?.action?.phase === "startup" && this.lineHits(line, summon)) {
@@ -945,7 +948,7 @@
       const x = target.x, y = target.y + 50;
       if (result === "block") {
         target.blockstun = Math.max(target.blockstun, m.super ? .23 : .15);
-        this.push(source, target, facing, 29);
+        this.push(source, target, facing, m.line === "horizontal" ? 0 : 29);
         this.hitstop = Math.max(this.hitstop, .025);
         this.effect("block", target, x, y, .23, { facing });
         this.emit("block", source, { target: target.index, move: m.id, x, y, blocked: true });
@@ -1129,10 +1132,14 @@
       target.landBounce = false;
       this.floorTarget(target, .43);
       this.push(source, target, facing, 72);
-      this.effect("combo-fall", source, target.x, target.y + 8, .30, { facing });
+      if (!target.y) this.comboLanding(target);
       this.emit("combo-fall", source, { target: target.index });
       this.hitstop = Math.max(this.hitstop, .055);
       return true;
+    }
+
+    comboLanding(target) {
+      this.effect("combo-fall", target, target.x, 4, .36);
     }
 
     floorTarget(target, duration) {

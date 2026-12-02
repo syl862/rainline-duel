@@ -156,10 +156,10 @@
     switch(e.type){
       case 'horizontal-warning':
         c.globalAlpha=.57+.28*progress;
-        path(c,[[x,y],[x2,y]],'#ed2d484e',e.width*2);
-        c.setLineDash([12,9]);
+        path(c,[[x,y],[x2,y]],'#ed2d484e',4);
+        c.setLineDash([15,6]);
         c.lineDashOffset=-t*30;
-        path(c,[[x,y],[x2,y]],'#ff9aa9',2);
+        path(c,[[x,y],[x2,y]],'#ff9aa9',1.4);
         break;
       case 'horizontal-hit':
         path(c,[[x,y],[x2,y]],'#fc2c605b',e.width*2);
@@ -167,8 +167,14 @@
         path(c,[[x,y-1],[x2,y-1]],'#fff0e6',2);
         break;
       case 'combo-fall':
-        ring(c,x,y,14+62*progress,5+14*progress,'#c8ecff',2.6);
-        sparks(c,x,y,progress,'#bddcff',14,65,seed);
+        ring(c,x,y,14+62*progress,5+10*progress,'#c8ecff',2.0);
+        for(const side of [-1,1]){
+          for(let i=0;i<6;i++){
+            const dx=side*(9+(33+i*6)*progress);
+            const dy=-Math.sin(Math.PI*progress)*(7+i*2);
+            path(c,[[x+dx,y+dy],[x+dx+side*(4+i*.5),y+dy-2]],'#bfdcff',1.3);
+          }
+        }
         break;
       case 'diagonal':
         c.globalAlpha=.69+.31*progress;
@@ -332,12 +338,21 @@
     c.restore();
   }
 
-  function rika(c, wind=0, strike=0, t=0, reach=124, grab=false) {
+  function wakeRipple(c,x,y,remaining,t){
+    c.save();
+    c.globalAlpha=.38+.37*clamp(remaining,0,1);
+    const phase=(t*7)%1;
+    ring(c,x,y,22+phase*8,4+phase*2,'#b7e8ff',1.8);
+    c.restore();
+  }
+
+  function rika(c, wind=0, strike=0, t=0, reach=124, grab=false, recoil=0) {
     const ink='#15141c', rim='#393049', bone='#d2cbd1', shade='#827b92', tooth='#efe6d6';
-    const drift=Math.sin(t*5)*4, lean=8*strike-8*wind;
+    const drift=Math.sin(t*5)*4, lean=15*strike-10*wind+7*recoil;
     const jawOpen=wind*4+strike*9;
     c.save();
-    c.translate(lean,Math.sin(t*4)*2.6);
+    c.translate(lean,Math.sin(t*4)*2.6+6*wind+4*recoil);
+    c.rotate(.23*strike-.08*wind+.11*recoil);
     c.lineJoin='round';c.lineCap='round';
 
     function surface(color,width=2.5){
@@ -345,9 +360,17 @@
       c.strokeStyle=ink;c.lineWidth=width;c.stroke();
     }
     function claws(shoulder,elbow,wrist,spread){
-      path(c,[shoulder,elbow,wrist],rim,24);
-      path(c,[shoulder,elbow,wrist],ink,18);
-      path(c,[shoulder,elbow,wrist],bone,13);
+      const normal=(a,b)=>{
+        const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;
+        return [-dy/len,dx/len];
+      };
+      const a=normal(shoulder,elbow),b=normal(elbow,wrist);
+      const edge=(p,n,r)=>[p[0]+n[0]*r,p[1]+n[1]*r];
+      c.beginPath();c.moveTo(...edge(shoulder,a,11));
+      c.quadraticCurveTo(...edge(elbow,a,9),...edge(wrist,b,4.5));
+      c.lineTo(...edge(wrist,b,-4.5));
+      c.quadraticCurveTo(...edge(elbow,a,-9),...edge(shoulder,a,-11));
+      c.closePath();c.strokeStyle=rim;c.lineWidth=5;c.stroke();surface(bone);
       path(c,[[shoulder[0]-2,shoulder[1]+3],[elbow[0]-1,elbow[1]+4],
         [wrist[0]-1,wrist[1]+3]],shade,3.3);
       c.save();c.translate(...wrist);c.rotate(Math.atan2(wrist[1]-elbow[1],wrist[0]-elbow[0]));
@@ -391,17 +414,19 @@
       [15,-65],[1,-64],[-7,-69],[-22,-65],[-29,-71]],bone);
 
     const reachFactor=Math.min(1,reach/150);
-    const elbow=[-41-wind*3+strike*62,-56-wind*36-strike*17];
-    const wrist=[-35+strike*(87+15*reachFactor)-wind*1,-33-wind*41-strike*(grab?14:48)];
+    const shoulder=[-27-wind*14+strike*28,-87-wind*11];
+    const elbow=[-45-wind*13+strike*85-recoil*13,-53-wind*64-strike*17+recoil*19];
+    const wrist=[-35+strike*(87+27*reachFactor)-wind*9-recoil*19,
+      -33-wind*105-strike*(grab?14:55)+recoil*29];
     if(strike>.15&&!grab){
       c.save();c.globalAlpha*=.77*strike;
-      crescent(c,24,-42,122,54,1,-.24,'#a36adf92','#dbc6ff',1-strike);
+      crescent(c,wrist[0]-7,wrist[1]+9,49,22,1,-.23,'#a36adf79','#dbc6ff',1-strike);
       c.restore();
     }
-    claws([-25,-87],elbow,wrist,grab?1.0-strike*.62:.58+strike*.42);
+    claws(shoulder,elbow,wrist,grab?1.0-strike*.62:.54+strike*.46);
 
     c.save();
-    c.translate(4*strike-2*wind,-3*wind);
+    c.translate(13*strike-7*wind,8*wind+5*recoil);
     c.rotate(-.11*wind+.13*strike);
     // A segmented swept-back crest hangs over the jaw.
     c.beginPath();c.moveTo(-42,-122);
@@ -515,5 +540,5 @@
     }
     c.restore();
   }
-  globalThis.SkillArt={diagonalMarker,ready,aura,projectile,field,effect,cutIn,rika};
+  globalThis.SkillArt={wakeRipple,diagonalMarker,ready,aura,projectile,field,effect,cutIn,rika};
 })();

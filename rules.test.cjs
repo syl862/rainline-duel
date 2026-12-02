@@ -693,3 +693,41 @@ test("a long combo ends in protected knockdown even when another hit lands on th
   step(match, "", "", "attack");
   assert.equal(target.wakeProtection, 0);
 });
+
+test("horizontal slash guard stays in place and a forward jump creates a punish", () => {
+  const guarded = pair("shear", "pulse", 400, 620);
+  step(guarded, "skill", "down");
+  assert(advance(guarded, 75, "", "guard").some(e => e.type === "block" && e.move === "wave"));
+  assert.equal(guarded.players[1].x, 620);
+
+  const jump = pair("shear", "pulse", 400, 620);
+  step(jump, "skill", "down");
+  advance(jump, 14);
+  step(jump, "", "", "up", "left");
+  while (jump.players[1].y > 0) step(jump, "", "", "", "left");
+  const [shear, pulse] = jump.players;
+  assert.equal(pulse.hp, pulse.maxHP);
+  assert.equal(shear.action?.phase, "recovery");
+  step(jump, "", "", "attack");
+  until(jump, "hit", "pulse1");
+  assert(shear.hp < shear.maxHP);
+});
+
+test("combo splash waits for ground contact and wake ripple has a bounded gameplay signal", () => {
+  const match = pair("pulse", "edge");
+  const [source, target] = match.players;
+  target.combo = 6;
+  target.comboStartedAt = 0;
+  target.y = 85;
+  match.now = config.comboLimit;
+  assert(match.endLongCombo(source, target, 1));
+  assert(!match.effects.some(e => e.type === "combo-fall"));
+  while (target.y > 0) step(match);
+  const splash = match.effects.find(e => e.type === "combo-fall");
+  assert.equal(splash.y, 4);
+  assert(target.knockdown > 0 && !target.comboRecovering);
+  while (!target.wakeProtection) step(match);
+  assert(target.comboRecovering);
+  step(match, "", "", "dash");
+  assert.equal(target.wakeProtection, 0);
+});
