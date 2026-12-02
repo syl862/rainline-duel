@@ -7,6 +7,7 @@
       this.normal=difficulty==='normal';
       this.seed=this.normal?8671:4951;
       this.player=null;
+      this.history=[];
       this.nextDecision=0;
       this.guardUntil=0;
       this.direction=null;
@@ -53,7 +54,17 @@
       if(source!==(this.threat?.source||null)) {
         this.threat=source?{source,seen:now,respond:this.random()<(this.normal?.84:.36)}:null;
       }
-      const reaction=this.normal?.075:.22;
+      const ai=match.enabled('ai')&&Fight.CONFIG.ai;
+      if(ai&&!this.personality) {
+        this.personality=['aggressive','careful','punish'][Math.floor(Math.random()*3)];
+        this.reaction=ai.reactionMin+(ai.reactionMax-ai.reactionMin)*this.random();
+      }
+      if(ai&&opponent.action&&this.observed!==opponent.action) {
+        this.observed=opponent.action;
+        this.history.push(opponent.y?'jump':opponent.action.inputKey==='skill'?'skill':'strike');
+        if(this.history.length>ai.history)this.history.shift();
+      }
+      const reaction=ai?this.reaction:this.normal?.075:.22;
       if(this.threat?.respond&&!me.action&&now-this.threat.seen>=reaction) {
         if(source.grab) {
           if(!this.threat.jumped&&!me.y) pressed.add('up');
@@ -86,14 +97,32 @@
       }
       const black=me.status.blackFlash;
       if(black!==(this.flash?.window||null)) {
-        this.flash=black?{window:black,pressAt:this.random()<(this.normal?.63:.14)?
-          black.opens+.015+this.random()*.031:Infinity}:null;
+        this.flash=black?{window:black,pressAt:this.random()<(ai?ai.flash:this.normal?.63:.14)?
+          Math.max(black.opens+.015,(me.lastAttackAt??-Infinity)+(ai?Fight.CONFIG.blackFlash.gap:0),now):Infinity}:null;
       }
       if(this.flash&&now>=this.flash.pressAt&&now<=black.closes&&!black.checked) {
         this.flash.pressAt=Infinity;
         pressed.add(black.key);
       }
       if(held.has('guard')) return input;
+      if(ai&&!match.incapacitated(me)&&!me.action&&!me.blockstun) {
+        const safe=gap>ai.healDistance||opponent.stun>0;
+        if(this.ceUntil>now) {held.add('ce');return input;}
+        if(!me.reverseUsed&&me.hp<me.maxHP*.60&&me.meter>=Fight.CONFIG.reverse.minCE&&safe) {
+          this.ceUntil=now+Fight.CONFIG.input.tapMax+.05;held.add('ce');return input;
+        }
+        if(me.hp>me.maxHP*.72&&me.meter<45&&safe&&now>=(me.gambleAt??0)&&now>=this.nextDecision&&this.random()<.2) {
+          pressed.add('ce');this.nextDecision=now+.28;return input;
+        }
+        if(!me.domainUsed&&me.meter>=(me.domainCost??100)&&gap<260) {pressed.add('super');return input;}
+        const jumps=this.history.filter(kind=>kind==='jump').length;
+        if(jumps>this.history.length*ai.jumpRatio&&opponent.y>65&&gap<120) {pressed.add('up');return input;}
+        if(this.personality==='punish'&&(!opponent.action||opponent.action.phase!=='recovery')&&gap<145) {
+          if(opponent.action)held.add('guard');
+          else held.add(backward);
+          return input;
+        }
+      }
       if(match.relic) {
         const ball=match.relic;
         const facing=forward==='left'?-1:1;
@@ -118,7 +147,7 @@
         return input;
       }
       if(!pressed.size&&now>=this.nextDecision) {
-        const rate=this.random(), range=ranges[me.id]||80;
+        const rate=this.random(), range=(ranges[me.id]||80)+(ai&&this.personality==="careful"?30:0);
         this.nextDecision=now+(this.normal?.15+this.random()*.21:.27+this.random()*.32);
         this.direction=gap>range-14?forward:null;
         this.crouch=false;

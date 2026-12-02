@@ -84,30 +84,26 @@ function browserFixture() {
   };
 }
 
-test("Last Train opens with fixed fighters, advances after a goal and ends at two", () => {
+test("Last Train Lite advances after a fight and carries an upgrade", () => {
   const app = browserFixture();
   app.click("train-mode");
-  assert.equal(app.ids.get("train-tip").hidden, false);
   app.click("start-match");
-  app.tick(25, 2);
-  assert.equal(app.match.players[0].id, "pulse");
+  app.tick(25,2);
   assert.equal(app.match.players[1].id, "shear");
-  assert.equal(app.ids.get("time-remaining").textContent, "0 – 0");
-  for (let score = 1; score <= 2; score++) {
-    Object.assign(app.match.relic, { x: 1031, y: 32, vx: 400 });
-    app.tick(25, 2);
-    assert.equal(app.match.wins[0], score);
-    if (score === 1) {
-      app.action("重新开球");
-      assert.equal(app.match.relic.x, 550);
-    }
+  for(let car=1;car<5;car++){
+    const p=app.match.players[0];
+    p.hp=50;
+    app.match.entrance=0;
+    app.match.players[1].hp=0;
+    app.tick(50,18);
+    assert.equal(app.ids.get("overlay-actions").children.length,3);
+    app.ids.get("overlay-actions").firstChild.dispatch("click");
+    app.tick(25,3);
+    assert.ok(app.match.players[0].hp>50);
   }
-  assert.equal(app.match.phase, "match");
-  app.action("再战");
-  app.tick();
-  assert.equal(app.match.wins[0], 0);
+  assert.equal(app.match.players[1].hp,150);
+  assert.equal(app.ids.get("round-number").textContent,"第 5 节车厢");
 });
-
 
 test("entry runs local mirror play, both key layouts, pause, round win, rematch and menus", () => {
   const app = browserFixture();
@@ -120,8 +116,9 @@ test("entry runs local mirror play, both key layouts, pause, round win, rematch 
   app.choose("two", "pulse");
   app.click("start-match");
   app.tick();
-  assert.equal(app.ids.get("hp-text-0").textContent, "230 / 230");
-  assert.equal(app.ids.get("hp-text-1").textContent, "230 / 230");
+  app.match.entrance=0;
+  assert.equal(app.ids.get("hp-text-0").textContent, "100 / 100");
+  assert.equal(app.ids.get("hp-text-1").textContent, "100 / 100");
   app.key("KeyD", true);
   app.key("ArrowLeft", true);
   app.tick(50, 12);
@@ -159,12 +156,13 @@ test("entry runs local mirror play, both key layouts, pause, round win, rematch 
     }
     assert.equal(app.match.winner, 0);
     assert.equal(app.match.reason, "ko");
+    app.tick(50, 18);
   }
   winRound();
   app.action("下一回合");
   app.tick();
   assert.equal(app.match.round, 2);
-  assert.equal(app.ids.get("hp-text-1").textContent, "230 / 230");
+  assert.equal(app.ids.get("hp-text-1").textContent, "100 / 100");
   winRound();
   assert.equal(app.match.phase, "match");
   app.action("再战");
@@ -194,16 +192,17 @@ test("entry starts each CPU difficulty against the selected fighter", () => {
   }
 });
 
-test("single-player entry maps H, back+U, air down+J and Rika Space+U to live actions", () => {
+test("single-player entry maps throw, shadow trap, aerial slam and CE to live actions", () => {
   const app = browserFixture();
   app.click("cpu-mode");
   app.choose("one", "edge");
   app.choose("two", "pulse");
   app.click("start-match");
   app.tick();
+  app.match.entrance=0;
   const [player, cpu] = app.match.players;
   player.x = 450;
-  cpu.x = 500;
+  cpu.x = 530;
 
   app.key("KeyH", true);
   app.tick(10, 2);
@@ -214,7 +213,7 @@ test("single-player entry maps H, back+U, air down+J and Rika Space+U to live ac
   app.key("KeyA", true);
   app.key("KeyU", true);
   app.tick(10, 2);
-  assert.equal(player.action?.id, "edgeAntiAir");
+  assert.equal(app.match.zones[0]?.owner, player);
   app.key("KeyU", false);
   app.key("KeyA", false);
   player.action = null;
@@ -229,9 +228,9 @@ test("single-player entry maps H, back+U, air down+J and Rika Space+U to live ac
   player.action = null;
   player.y = player.vy = 0;
 
-  app.match.activateStatus(player, { status: "summon", duration: 8 });
-  app.key("Space", true);
-  app.key("KeyU", true);
+  app.key("KeyL", true);
   app.tick(10, 2);
-  assert.equal(player.status.summon.action?.id, "summonGrab");
+  app.key("KeyL", false);
+  app.tick(10, 2);
+  assert.equal(player.meter, 30);
 });

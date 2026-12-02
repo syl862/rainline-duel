@@ -898,3 +898,58 @@ test("a midfield opening punch cannot coast into an empty goal", () => {
   assert.equal(m.phase,"fight");
   assert.ok(m.relic.x>750 && m.relic.x<1032);
 });
+
+test("showcase CE tap, long press and interrupted channel settle exactly once", () => {
+  const m = new Match(["pulse", "shear"], {showcase:true});
+  m.entrance = 0;
+  const [p,q] = m.players;
+  step(m,"ce","ce");
+  step(m);
+  assert.equal(p.hp,90);
+  assert.equal(p.meter,45);
+  advance(m,35,"ce");
+  assert.ok(p.reverse);
+  assert.equal(p.meter,0);
+  m.damage(q,p,moves.shear1,10);
+  assert.equal(p.reverse,null);
+  assert.equal(p.stun,2.5);
+  assert.equal(p.meter,4);
+  advance(m,300);
+  assert.equal(p.hp,85);
+  assert.equal(p.meter,4);
+});
+
+test("showcase domain freezes the fight and environment and cannot be used twice", () => {
+  for (const id of Object.keys(fighters)) {
+    const m = new Match([id,"shear"], {showcase:true});
+    m.entrance = 0;
+    const p=m.players[0];
+    p.meter=100;
+    step(m,"super");
+    assert.equal(p.meter,0);
+    assert.ok(m.cutIn);
+    const clock=m.now, age=m.env.age;
+    advance(m,40);
+    assert.equal(m.now,clock);
+    advance(m,45);
+    assert.ok(p.domain);
+    assert.equal(m.env.age,age);
+    advance(m,780);
+    assert.equal(p.domain,null);
+    p.meter=100;
+    step(m,"super");
+    assert.equal(m.cutIn,null);
+  }
+});
+
+test("showcase matches between CPU fighters finish without nonfinite state", () => {
+  for (const id of Object.keys(fighters)) {
+    const m = new Match([id,"shear"], {showcase:true,roundsToWin:1});
+    const a = new CPU(), b = new CPU();
+    for(let i=0;i<9300&&m.phase==="fight";i++){
+      m.step(m.entrance||m.cutIn?[]:[a.read(m,0), b.read(m,1)]);
+      assert.ok(m.players.every(p=>[p.x,p.hp,p.meter].every(Number.isFinite)));
+    }
+    assert.notEqual(m.phase,"fight");
+  }
+});

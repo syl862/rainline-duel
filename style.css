@@ -108,3 +108,4 @@ kbd { display: inline-block; color: #eef6ff; font-size: .77rem; background: #151
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
+.touch-controls { position:absolute; inset:auto max(8px,env(safe-area-inset-right)) 30px max(8px,env(safe-area-inset-left)); display:flex; justify-content:space-between; gap:4px; touch-action:none; } .touch-controls button { touch-action:none; min-height:44px; }

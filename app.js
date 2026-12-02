@@ -17,11 +17,11 @@
   const bindings = [
     {
       KeyA: "left", KeyD: "right", KeyW: "up", KeyS: "down",
-      KeyJ: "attack", KeyK: "dash", KeyU: "skill", KeyI: "guard", KeyH: "grab", Space: "super", KeyX: "super"
+      KeyL: "ce", KeyJ: "attack", KeyK: "dash", KeyU: "skill", KeyI: "guard", KeyH: "grab", Space: "super", KeyX: "super"
     },
     {
       ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
-      Numpad1: "attack", Numpad2: "dash", Numpad4: "skill", Numpad0: "guard", Numpad5: "super", Numpad3: "grab",
+      Numpad6: "ce", KeyO: "ce", Numpad1: "attack", Numpad2: "dash", Numpad4: "skill", Numpad0: "guard", Numpad5: "super", Numpad3: "grab",
       KeyN: "attack", KeyM: "dash", Comma: "skill", ShiftRight: "guard", Period: "super", Slash: "grab"
     }
   ];
@@ -39,6 +39,7 @@
   let screen = "title";
   let match = null;
   let cpu = null;
+  let campaign = null;
   let difficulty = "normal";
   let paused = false;
   let clock = null;
@@ -71,7 +72,7 @@
     const rosters = [byId("player-one-roster"), byId("player-two-roster")];
     for (const [side, roster] of rosters.entries()) {
       for (const id of fighterIds) {
-        const name = Fight.fighters[id].name;
+        const name = id === "edge" && Fight.CONFIG.features.skills ? "伏黑惠" : Fight.fighters[id].name;
         const button = addButton(roster, "", () => {
           selection[side] = id;
           updateRosters();
@@ -119,12 +120,15 @@
       guide.append(row);
     }
     const tips = document.createElement("p");
-    tips.textContent = "后＋技能 对空　空中下＋普攻 砸地　下＋技能 五条苍／乙骨紫球／宿傩横斩　宿傩前＋技能 捌　里香追敌，乙骨出招时自动协同，大招键＋技能键指挥里香压制";
+    tips.textContent = ["cpu","local"].includes(mode) && Fight.CONFIG.features.skills ? "U 使用角色技能 · L 点按赌、长按反转术式 · 空格 / X 展开领域 · H 抓取" : "后＋技能 对空　空中下＋普攻 砸地　下＋技能 五条苍／乙骨紫球／宿傩横斩　宿傩前＋技能 捌　里香追敌，乙骨出招时自动协同，大招键＋技能键指挥里香压制";
     guide.append(tips);
     if (mode === "local" || mode === "cpu") {
       const readTip = document.createElement("p");
       readTip.textContent = "看破：2.4 秒内连续挡住同一招普攻，对手会露出破绽。进攻时可换招、停手或贴身抓取。";
       guide.append(readTip);
+      const ceTip = document.createElement("p");
+      ceTip.textContent = "咒力键 1P L · 2P 小键盘 6 / O。点按以血换咒力，长按施展反转术式。";
+      guide.append(ceTip);
     }
   }
 
@@ -161,7 +165,7 @@
     paused = false;
     setScreen("select");
     byId("opponent-roster").hidden = next === "train";
-    byId("player-roster").hidden = next === "train";
+    byId("player-roster").hidden = false;
     byId("train-tip").hidden = next !== "train";
     byId("mode-label").textContent = next === "cpu" ? "挑战电脑" : "同键盘双人";
     byId("opponent-label").textContent = next === "cpu" ? "选择电脑对手" : "玩家 2";
@@ -215,6 +219,9 @@
   function statusText(player) {
     const status = player.status ?? {};
     const pieces = [];
+    if (player.flashChain) pieces.push("黑闪 ×" + player.flashChain);
+    if (player.wounds) pieces.push("裂伤 " + player.wounds);
+    if (player.reverse) pieces.push("反转术式 " + Math.max(0, player.reverse.until - match.now).toFixed(1) + " 秒");
     if (player.guardRead?.until >= match.now) pieces.push("再挡「" + Fight.moves[player.guardRead.move].name + "」可看破");
     if (player.readSuccessUntil > match.now) pieces.push("看破成功");
     if (status.exhausted) pieces.push("咒力耗尽");
@@ -259,7 +266,7 @@
       const dealtCombo = match.players[1 - side].combo;
       setText(byId("status-" + side), [statusText(player), dealtCombo > 1 ? dealtCombo + " 连击" : ""].filter(Boolean).join("　"));
       const superMeter = setGauge("super-" + side, player.meter, 100);
-      const charged = player.meter >= 100;
+      const charged = !player.domainUsed && player.meter >= (player.domainCost ?? Fight.CONFIG.maxCE);
       superMeter.classList.toggle("ready", charged);
       const key = side === 0 ? "空格 / X" : mode === "local" ? "小键盘 5 / ." : "";
       const buffered = player.buffer.has("super");
@@ -269,6 +276,7 @@
       else if (buffered && !player.status.summon) text = "大招未满 · " + Math.floor(player.meter) + "%";
       setText(byId("super-label-" + side), text);
     }
+    if (campaign) setText(byId("round-number"), "第 " + campaign.car + " 节车厢");
     if (match.lastTrain) {
       setText(byId("time-remaining"), match.wins.join(" – "));
       byId("time-remaining").setAttribute("aria-label", "进球比分 " + match.wins.join(" 比 "));
@@ -286,24 +294,42 @@
     arena.focus();
   }
 
-  function startMatch() {
+  function startMatch(continueRun = false) {
     resumeAudio();
     difficulty = document.querySelector('input[name="difficulty"]:checked').value;
-    const lastTrain = mode === "train";
-    const roster = lastTrain ? ["pulse", "shear"] : [...selection];
-    match = new Fight.Match(roster, { lastTrain });
+    const lite = mode === "train" && Fight.CONFIG.features.campaign;
+    if (lite && !continueRun) campaign = { car: 1, upgrades: [], hp: 100 };
+    if (!lite) campaign = null;
+    const lastTrain = mode === "train" && !lite;
+    const roster = lite ? [selection[0], ["shear","edge","pulse","prism","shear"][campaign.car-1]] : lastTrain ? ["pulse", "shear"] : [...selection];
+    match = new Fight.Match(roster, { lastTrain, showcase: !lastTrain, roundsToWin: lite ? 1 : Fight.config.roundsToWin });
+    applyCampaign();
     cpu = mode === "local" ? null : new CPU(lastTrain ? "normal" : difficulty);
     paused = false;
     setScreen("fight");
     for (const [side, player] of match.players.entries()) {
       const fighter = Fight.fighters[player.id];
       byId("portrait-" + side).replaceChildren(portrait(player.id, "hud-portrait"));
-      byId("name-" + side).textContent = fighter.name;
+      byId("name-" + side).textContent = match.enabled("skills") && player.id === "edge" ? "伏黑惠" : fighter.name;
       byId("side-" + side).textContent = sideName(side);
     }
     resumeFight();
     byId("announcement").textContent = lastTrain ? "开球，先入两球获胜" : "第 " + match.round + " 回合开始";
     if (sound) playTone(310, 0.13, 0.04);
+  }
+
+  function applyCampaign() {
+    if (!campaign) return;
+    const [p,boss] = match.players, c = Fight.CONFIG.campaign;
+    const upgrades = campaign.upgrades;
+    p.maxHP += upgrades.filter(id=>id==="hp").length*c.hp;
+    p.hp = Math.min(p.maxHP, campaign.hp);
+    p.attackBonus = c.attack ** upgrades.filter(id=>id==="attack").length;
+    p.gainBonus = c.gain ** upgrades.filter(id=>id==="gain").length;
+    p.flashBonus = c.flash ** upgrades.filter(id=>id==="flash").length;
+    p.reverseLimit = 1 + upgrades.filter(id=>id==="reverse").length;
+    if (upgrades.includes("domain")) p.domainCost = c.domain;
+    if (campaign.car === c.cars) boss.hp = boss.maxHP *= c.boss;
   }
 
   function showOverlay(kind, title, copy, actions) {
@@ -322,7 +348,7 @@
   function finishRound() {
     clearInput();
     const tied = match.winner == null;
-    const victor = tied ? "" : sideName(match.winner) + " " + Fight.fighters[match.players[match.winner].id].name;
+    const victor = tied ? "" : sideName(match.winner) + " " + (match.enabled("skills") && match.players[match.winner].id === "edge" ? "伏黑惠" : Fight.fighters[match.players[match.winner].id].name);
     const score = "比分 " + match.wins.join(" 比 ");
     const reason = {
       goal: "咒物入门",
@@ -331,6 +357,20 @@
       "double-ko": "双方同时倒地",
       "timeout-tie": "双方剩余生命比例相同"
     }[match.reason] ?? (tied ? "双方打成平局" : "回合结束");
+    if (campaign && match.phase === "match") {
+      if (match.winner !== 0 || campaign.car === Fight.CONFIG.campaign.cars) {
+        showOverlay("末班车 Lite", match.winner === 0 ? "通关" : "挑战结束", "第 " + campaign.car + " 节车厢", [["返回首页", goHome]]);
+      } else {
+        const pool = [["attack","攻击 +15%"],["gain","咒力获取 +30%"],["flash","黑闪窗口 +40%"],["hp","最大生命 +15"],["reverse","额外一次反转术式"],["domain","领域门槛 80"]].filter(([id])=>id!=="domain"||!campaign.upgrades.includes(id));
+        for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+        showOverlay("车厢通过","选择强化","恢复 30% 最大生命",pool.slice(0,3).map(([id,label])=>[label,()=>{
+          const p=match.players[0];
+          campaign.hp=p.hp+p.maxHP*Fight.CONFIG.campaign.heal;
+          campaign.upgrades.push(id);campaign.car++;startMatch(true);
+        }]));
+      }
+      return;
+    }
     if (match.phase === "match") {
       showOverlay("对局结束", victor + " 获胜", reason + " · " + score, [
         ["再战", startMatch], [match.lastTrain ? "挑战说明" : "重新选角", () => selectMode()], ["返回首页", goHome]
@@ -339,6 +379,7 @@
       showOverlay("第 " + match.round + " 回合", tied ? "本回合平局" : victor + " 赢得回合", reason + " · " + score, [
         [match.lastTrain ? "重新开球" : tied ? "重打回合" : "下一回合", () => {
           match.nextRound();
+          applyCampaign();
           resumeFight();
           byId("announcement").textContent = match.lastTrain ? "重新开球" : "第 " + match.round + " 回合开始";
         }],
@@ -404,6 +445,24 @@
     inputQueue.push({ side, code: event.code, action: bindings[side][event.code], down, at });
   }
 
+  class AudioManager {
+    update() {
+      if (!audio?.createBuffer || !Fight.CONFIG.features.audio) return;
+      if (!this.rain) {
+        const buffer=audio.createBuffer(1,audio.sampleRate*2,audio.sampleRate);
+        const samples=buffer.getChannelData(0);
+        for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+        const noise=audio.createBufferSource(), filter=audio.createBiquadFilter();
+        this.rain=audio.createGain();
+        noise.buffer=buffer;noise.loop=true;
+        filter.type="lowpass";filter.frequency.value=1200;
+        noise.connect(filter).connect(this.rain).connect(audio.destination);noise.start();
+      }
+      this.rain.gain.setTargetAtTime(sound&&screen==="fight"&&!paused?.036:0,audio.currentTime,.08);
+    }
+  }
+  const audioManager = new AudioManager();
+
   function resumeAudio() {
     if (!music && !sound) return;
     const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
@@ -442,33 +501,47 @@
 
   function playCombatSound(events) {
     if (!sound || !events.length) return;
+    const cue = Fight.CONFIG.features.audio && events.find(event => ["train-warning","train-pass","reverse-start","reverse-heal","reverse-break","gamble","ce-full"].includes(event.type));
+    if (cue) playTone(({ "train-warning": 520, "train-pass": 49, "reverse-start": 235, "reverse-heal": 660, "reverse-break": 92, gamble: 310, "ce-full": 780 })[cue.type], .25, .055, "triangle");
     if (events.some(event => event.type === "super-release")) playTone(68, 0.24, 0.105, "triangle");
     else if (events.some(event => event.type === "super")) playTone(181, 0.34, 0.045, "triangle");
     else if (events.some(event => event.type === "black-flash")) playTone(54, 0.21, 0.10, "triangle");
     else if (events.some(event => event.type === "counter-cut")) playTone(62, .15, .095, "triangle");
-    else if (events.some(event => event.type === "hit")) playTone(82, 0.11, 0.06, "triangle");
+    else if (events.some(event => event.type === "hit")) {
+      const impact = events.find(event => event.type === "hit");
+      playTone(124 - Math.min(65,(impact.damage ?? 4) * 5), .12, .06, "triangle");
+    }
     else if (events.some(event => event.type === "block" || event.type === "parry")) playTone(370, 0.09, 0.03, "triangle");
     else if (events.some(event => event.type === "action" && event.move)) playTone(145, 0.06, 0.009, "triangle");
   }
 
   let lastPositions;
+  let lastFrame;
 
   function frame(now) {
+    const elapsed = Math.max(0, (now - (lastFrame ?? now)) / 1000);
+    lastFrame = now;
+    if (screen === "fight" && match.timing.finish > 0) {
+      match.timing.finish = Math.max(0, match.timing.finish - elapsed);
+      if (!match.timing.finish) finishRound();
+    }
     if (screen === "fight" && match.phase === "fight" && !paused) {
       clock ??= now;
       if (now - clock > 100) clock = now - 100;
       while (now - clock >= stepMs && match.phase === "fight") {
         clock += stepMs;
         const inputs = readInputs(clock);
-        if (cpu && !match.cutIn) inputs[1] = cpu.read(match, 1);
+        if (cpu && !match.cutIn && !match.entrance) inputs[1] = cpu.read(match, 1);
         const previous = match.players.map(p => ({ player:p, x:p.x, y:p.y }));
         match.step(inputs);
         lastPositions = match.hitstop > 0 || match.cutIn ? null : previous;
         playCombatSound(match.events);
       }
       updateHud();
-      if (match.phase !== "fight") finishRound();
+      if (match.phase !== "fight" && !match.timing.finish) finishRound();
     }
+    inputManager.update();
+    audioManager.update();
     updateMusic();
     const interpolation = !paused && clock !== null && match?.phase === "fight" && lastPositions ?
       { previous:lastPositions, fraction: Math.max(0, Math.min(1, (now-clock)/stepMs)) } : null;
@@ -476,6 +549,26 @@
     requestAnimationFrame(frame);
   }
 
+  class InputManager {
+    mount() {
+      if (!Fight.CONFIG.features.touch || !window.matchMedia?.("(pointer: coarse)").matches && !("ontouchstart" in window)) return;
+      const surface = byId("touch-controls");
+      for (const [label,code] of [["←","KeyA"],["→","KeyD"],["↑","KeyW"],["↓","KeyS"],["攻击","KeyJ"],["技能","KeyU"],["咒力","KeyL"],["领域","KeyX"]]) {
+        const button = addButton(surface,label,()=>{},"chip");
+        if(code==="KeyX") this.domainButton=button;
+        button.addEventListener("pointerdown", e => {e.preventDefault();button.setPointerCapture(e.pointerId);handleKey({code,preventDefault(){}},true);});
+        for(const event of ["pointerup","pointercancel","lostpointercapture"]) button.addEventListener(event,()=>handleKey({code,preventDefault(){}},false));
+      }
+    }
+    update() {
+      if (!this.domainButton) return;
+      byId("touch-controls").hidden = screen !== "fight" || paused || match.phase !== "fight";
+      const p=match?.players[0];
+      this.domainButton.hidden = !p || p.domainUsed || p.meter < (p.domainCost ?? Fight.CONFIG.maxCE);
+    }
+  }
+  const inputManager = new InputManager();
+  inputManager.mount();
   buildRosters();
   buildHud();
   showKeys();
@@ -484,7 +577,7 @@
   byId("train-mode").addEventListener("click", () => selectMode("train"));
   byId("local-mode").addEventListener("click", () => selectMode("local"));
   byId("selection-back").addEventListener("click", goHome);
-  byId("start-match").addEventListener("click", startMatch);
+  byId("start-match").addEventListener("click", () => startMatch());
   byId("pause-match").addEventListener("click", () => togglePause());
   byId("music-toggle").addEventListener("click", event => {
     music = !music;

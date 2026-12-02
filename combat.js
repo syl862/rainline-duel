@@ -16,6 +16,140 @@
     diagonal: Object.freeze({ height: 225, angle: 25, poweredAngle: 28, delay: 0.35, poweredDelay: 0.18 }),
   });
 
+  const CONFIG = {
+    maxHP: 100, maxCE: 100, initialCE: 20, damageScale: .5,
+    ceGain: { hit: 6, taken: 4, blackFlash: 12, gamble: 25 },
+    gamble: { hp: 10, minHP: 30, cooldown: 3, threshold: .4, gainBonus: .8, damageBonus: .25 },
+    reverse: { minCE: 30, maxCE: 60, channel: 2, ratio: .6, stun: 2.5 },
+    blackFlash: { window: .10, pulseWindow: .16, pre: .03, gap: .18, timeout: 3, chain: 5,
+      regular: [1.5,.2,2.3], pulse: [1.6,.25,2.6] },
+    features: { time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
+      skills: true, domain: true, train: true, water: true, lights: true, props: true, audio: true, entrances: true, ai: true, campaign: true, touch: true },
+    skill: { cost: 15, cooldown: 1.2, limit: 2, lifetime: 7, markDelay: 1.8, radius: 61, offset: 145, bind: 1, damage: 18, wound: 3, bonus: 12, comboSpeed: .06, comboCap: 5, comboTimeout: 2.5 },
+    domain: { intro: .6, duration: 5, pulse: 6, shear: 4, freeze: 2.5, shadowSpeed: .6, shadowInterval: 1, shadowDamage: 8, slashInterval: .4, slashDamage: 2, pull: 68 },
+    env: { firstTrain: 8, trainMin: 20, trainMax: 30, warning: 1.5, pushTime: .4, push: 160, waterBoost: 1.1, waterWidth: 100, lightsMin: 25, lightsMax: 40, darkMin: 3, darkMax: 5, lightning: .1, waterXs: [295,790], propXs: [205,890], propRadius: 18 },
+    ai: { reactionMin: .12, reactionMax: .20, history: 10, jumpRatio: .4, flash: .40, healDistance: 280 },
+    campaign: { cars: 5, heal: .30, boss: 1.5, attack: 1.15, gain: 1.30, flash: 1.40, hp: 15, domain: 80 },
+    input: { buffer: .10, coyote: .08, tapMax: .25 },
+    hitstop: { light: 3/60, heavy: 6/60, blackFlash: 9/60, heavyDamage: 14, shake: 8, flashLife: .23 },
+    dialogue: { intro: .85, hit: .7, chance: .16, lines: {
+      pulse: [["来吧！","我准备好了。","先活动一下。"],["还没完！","好快。","稳住！"],["这一局拿下了！","再练一轮。","总算赶上了。"]],
+      edge: [["影子已经就位。","我守这一侧。","先看清你的动作。"],["位置被抢了。","得重新布置。","有点麻烦。"],["结束了。","陷阱奏效了。","可以收手了。"]],
+      prism: [["让我看看你的本事。","站台借我一下。","准备好了吗？"],["不错嘛。","这招挺快。","被抓到空隙了。"],["到此为止。","这次算我赢。","继续练吧。"]],
+      shear: [["敢站到这里？","让我看看你的招。","来试试。"],["有点意思。","打中了啊。","继续。"],["就到这里。","分出胜负了。","退下吧。"]] } },
+    finish: { scale: .3, final: .6, round: .3 },
+  };
+
+  class TimeManager {
+    constructor() { this.hitstop = 0; this.cutIn = null; this.finish = 0; }
+    get timeScale() { return this.finish ? CONFIG.finish.scale : this.cutIn || this.hitstop > 0 ? 0 : 1; }
+  }
+
+  class FxManager {
+    constructor() { this.effects = []; }
+    step(dt) { this.effects = this.effects.filter(effect => (effect.life -= dt) > epsilon); }
+  }
+
+  class ResourceSystem {
+    constructor(match) { this.match = match; }
+    pressure(p) {
+      return this.match.enabled("gamble") ? Math.max(0, 1 - p.hp / p.maxHP / CONFIG.gamble.threshold) : 0;
+    }
+    gain(p, amount, boosted = true) {
+      const before = p.meter;
+      p.meter = Math.min(CONFIG.maxCE, p.meter + (p.gainBonus ?? 1) * amount * (1 + (boosted ? this.pressure(p) * CONFIG.gamble.gainBonus : 0)));
+      if (before < (p.domainCost ?? CONFIG.maxCE) && p.meter >= (p.domainCost ?? CONFIG.maxCE)) this.match.emit("ce-full", p);
+    }
+    update(p, held, pressed) {
+      const m = this.match;
+      if (p.reverse) {
+        if (m.now >= p.reverse.until) {
+          p.hp = Math.min(p.maxHP, p.hp + p.reverse.heal);
+          p.reverse = null;
+          m.emit("reverse-heal", p);
+        }
+        return;
+      }
+      const ready = !p.action && !p.y && !p.blockstun && !m.incapacitated(p);
+      if (held || pressed) p.ceHeldAt ??= m.now;
+      if (held) {
+        const r = CONFIG.reverse;
+        if (ready && m.enabled("reverse") && m.now - p.ceHeldAt >= CONFIG.input.tapMax &&
+          (p.reverseUsed ?? 0) < (p.reverseLimit ?? 1) && p.meter >= r.minCE) {
+          const cost = Math.min(r.maxCE, p.meter);
+          p.meter -= cost;
+          p.reverseUsed = (p.reverseUsed ?? 0) + 1;
+          p.reverse = { until: m.now + r.channel, heal: cost * r.ratio };
+          p.buffer.clear();
+          m.emit("reverse-start", p);
+        }
+      } else if (p.ceHeldAt != null) {
+        const tap = m.now - p.ceHeldAt < CONFIG.input.tapMax;
+        p.ceHeldAt = null;
+        const g = CONFIG.gamble;
+        if (ready && tap && m.enabled("gamble") && p.hp > g.minHP && m.now >= (p.gambleAt ?? 0)) {
+          p.hp -= g.hp;
+          p.gambleAt = m.now + g.cooldown;
+          this.gain(p, CONFIG.ceGain.gamble, false);
+          m.emit("gamble", p);
+        }
+      }
+    }
+  }
+
+  class EnvManager {
+    constructor() {
+      const e = CONFIG.env;
+      this.age = 0;
+      this.trainAt = e.firstTrain;
+      this.darkAt = this.random(e.lightsMin,e.lightsMax);
+      this.direction = 1;
+      this.props = e.propXs.map(x => ({ x, broken: false }));
+    }
+    random(a,b) { return a + Math.random() * (b-a); }
+    update(match) {
+      if (match.cutIn || match.players.some(p => p.domain)) return;
+      const e = CONFIG.env;
+      this.age += config.step;
+      if (match.enabled("train")) {
+        if (this.age >= this.trainAt && !this.train) {
+          this.train = { start: this.age, direction: this.direction };
+          match.emit("train-warning", match.players[0]);
+        }
+        if (this.train) {
+          const elapsed = this.age - this.train.start;
+          if (elapsed >= e.warning && !this.train.passed) {
+            this.train.passed = true;
+            this.flashUntil = this.age + e.lightning;
+            match.emit("train-pass", match.players[0]);
+          }
+          if (this.train.passed && elapsed < e.warning + e.pushTime) {
+            for (const p of match.players) if (!p.y && p.hp && !p.reverse)
+              p.x = clamp(p.x + this.direction * e.push * config.step, config.minX, config.maxX);
+          }
+          if (elapsed >= e.warning + e.pushTime) {
+            this.train = null;
+            this.trainAt = this.age + this.random(e.trainMin,e.trainMax);
+            this.direction *= -1;
+          }
+        }
+      }
+      if (match.enabled("lights") && this.age >= this.darkAt) {
+        this.darkUntil = this.age + this.random(e.darkMin,e.darkMax);
+        this.darkAt = this.darkUntil + this.random(e.lightsMin,e.lightsMax);
+      }
+      if (this.darkUntil > this.age && Math.random() < config.step) this.flashUntil = this.age + e.lightning;
+      if (match.enabled("props")) for (const prop of this.props) {
+        if (prop.broken) continue;
+        const p = match.players.find(p => p.action?.phase === "active" && p.action.damage && !p.y &&
+          (prop.x-p.x)*p.action.facing >= -e.propRadius && (prop.x-p.x)*p.action.facing <= p.action.range + e.propRadius);
+        if (!p) continue;
+        prop.broken = true;
+        match.effect("hit",p,prop.x,24,CONFIG.hitstop.flashLife);
+      }
+    }
+  }
+
   const fighters = Object.freeze({
     prism: { name: "五条悟", role: "中距离控制 · 瞬移浮空", color: "#73eaf2", hp: 210, speed: 232 },
     shear: { name: "两面宿傩", role: "中远距离压制 · 斩线封位", color: "#ff707f", hp: 220, speed: 220 },
@@ -54,6 +188,7 @@
     shearLow: move("扫弦", 0.112, 0.095, 0.22, 10, 87, { level: "low", maxY: 25, push: 17 }),
     shearAir: move("压弦", 0.09, 0.13, 0.19, 10, 92, { level: "overhead" }),
     shearDash: move("掠步", 0.025, 0.15, 0.13, 0, 0, { dash: "step", stride: 660, cost: 10, dashCooldown: 0.5 }),
+    showcaseSlash: move("斩击波", .20, .05, .24, 17, 0, { projectile: "slice" }),
     wave: move("横斩", .45, .025, .40, 14, 0, { cost: 22, cooldown: 1.18, line: "horizontal", counterBonus: 4 }),
     diagonal: move("延迟斜斩", 0.13, 0.025, 0.25, 15, 0, { cost: 19, cooldown: 0.66, line: true, stun: 0.34 }),
     shearSuper: move("伏魔御厨子", 0.75, 0.04, 0.23, 0, 0, { super: true, status: "field", duration: 2 }),
@@ -137,8 +272,10 @@
 
 
   class Match {
-    constructor(ids, { lastTrain = false } = {}) {
+    constructor(ids, { lastTrain = false, showcase = false, roundsToWin = config.roundsToWin } = {}) {
       this.lastTrain = lastTrain;
+      this.roundsToWin = roundsToWin;
+      this.showcase = showcase && !lastTrain;
       this.ids = ids.slice(0, 2).map((id) => Object.hasOwn(fighters, id) ? id : "prism");
       this.round = 1;
       this.wins = [0, 0];
@@ -146,8 +283,24 @@
       this.startRound();
     }
 
+    get hitstop() { return this.timing.hitstop; }
+    set hitstop(value) { this.timing.hitstop = value; }
+    get cutIn() { return this.timing.cutIn; }
+    set cutIn(value) { this.timing.cutIn = value; }
+    get effects() { return this.fx.effects; }
+    set effects(value) { this.fx.effects = value; }
+    enabled(feature) { return this.showcase && CONFIG.features[feature]; }
+
     startRound() {
+      this.timing = new TimeManager();
+      this.fx = new FxManager();
+      this.resources = new ResourceSystem(this);
+      this.env = this.showcase ? new EnvManager() : null;
       this.players = [player(this.ids[0], 0), player(this.ids[1], 1)];
+      if (this.enabled("resources")) for (const p of this.players) {
+        p.hp = p.maxHP = CONFIG.maxHP;
+        p.meter = CONFIG.initialCE;
+      }
       this.phase = "fight";
       this.winner = null;
       this.reason = "";
@@ -161,6 +314,9 @@
       this.dashCross = null;
       this.cutIn = null;
       this.clutch = null;
+      this.zones = [];
+      this.entrance = this.enabled("entrances") ? CONFIG.dialogue.intro : 0;
+      if (this.entrance) for (const p of this.players) this.say(p, 0, CONFIG.dialogue.intro);
       this.relic = this.lastTrain ? { x: config.width / 2, y: 32, vx: 0, vy: 0 } : null;
     }
 
@@ -169,6 +325,11 @@
       if (this.winner !== null) this.round++;
       this.startRound();
       return true;
+    }
+
+    say(p, kind, duration) {
+      const lines = CONFIG.dialogue.lines[p.id][kind];
+      p.dialogue = { text: lines[Math.floor(Math.random()*lines.length)], until: this.now + duration };
     }
 
     emit(type, p, data = {}) {
@@ -202,8 +363,12 @@
         return;
       }
 
-      this.effects = this.effects.filter((effect) => (effect.life -= dt) > epsilon);
-      for (const p of this.players) this.updatePlayer(p);
+      this.fx.step(dt);
+      for (const p of this.players) {
+        this.updatePlayer(p);
+        const input = controls[p.index];
+        this.resources.update(p, input.held.has("ce"), input.pressed.has("ce"));
+      }
       this.updateClutch();
       for (const p of this.players) this.readSummonHold(p);
       if (!flashes.some(Boolean)) {
@@ -233,6 +398,7 @@
       }
       this.updateProjectiles(impacts);
       this.updatePending(impacts);
+      this.updateShowcase(impacts);
       // Snapshot defenses before applying either player's damage so simultaneous hits trade.
       for (const impact of impacts) this.prepareImpact(impact);
       const blocking = new Set(impacts.filter(impact => impact.result === "block").map(impact => impact.target));
@@ -242,6 +408,7 @@
       }
       for (const flash of flashes) if (flash) this.applyBlackFlash(flash);
       for (const p of this.players) this.setPose(p, controls[p.index]);
+      this.env?.update(this);
       if (this.relic) this.advanceRelic();
       if (this.phase !== "fight") return;
       this.finishCheck();
@@ -254,6 +421,10 @@
         if (!pressed.has(key)) continue;
         const supplied = input.times?.get?.(key) ?? input.times?.[key];
         const time = Number.isFinite(supplied) ? Math.min(supplied, this.now) : this.now;
+        if (key === "attack") {
+          p.attackGap = time - (p.lastAttackAt ?? -Infinity);
+          p.lastAttackAt = time;
+        }
         p.buffer.set(key, {
           time, dir: horizontal({ held }), down: held.has("down"), guard: held.has("guard"),
           super: held.has("super") || pressed.has("super"),
@@ -264,6 +435,20 @@
     }
 
     trySuper(p, opponent) {
+      if (this.enabled("domain")) {
+        if (!p.buffer.has("super") || p.domainUsed || p.meter < (p.domainCost ?? CONFIG.maxCE) ||
+          p.y || p.blockstun || p.action || this.incapacitated(p)) return;
+        p.buffer.delete("super");
+        p.meter = 0;
+        p.domainUsed = true;
+        const name = { pulse: "Zone", edge: "嵌合暗翳庭", prism: "无量空处", shear: "伏魔御厨子" }[p.id];
+        const action = { id: p.id + "Super", name, super: true, domain: true, facing: p.facing };
+        p.action = action;
+        this.cutIn ??= { entries: [], elapsed: 0, duration: CONFIG.domain.intro };
+        this.cutIn.entries.push({ player: p.index, action });
+        this.emit("super", p, { name });
+        return;
+      }
       if (p.buffer.has("super") && p.status.field > 0 && p.status.fieldPulses === 2 &&
         !p.y && !p.action && !p.blockstun && !this.incapacitated(p)) {
         p.buffer.delete("super");
@@ -289,6 +474,11 @@
         const p = this.players[index];
         if (p.action !== action) continue;
         p.action = null;
+        if (action.domain) {
+          const d = CONFIG.domain;
+          p.domain = { until: this.now + (d[p.id] ?? d.duration), next: this.now + (p.id === "shear" ? d.slashInterval : d.shadowInterval) };
+          if (p.id === "prism") this.players[1-p.index].boundUntil = this.now + d.freeze;
+        }
         if (action.projectile) this.spawnProjectile(p, action);
         if (action.status) this.activateStatus(p, action);
         this.emit("super-release", p, { move: action.id, name: action.name });
@@ -335,18 +525,20 @@
         p.spentAt = this.now + config.exhaustTime - config.rechargeDelay;
         this.emit("exhaust", p);
       }
-      s.infinityReady = this.infinityReady(p, p.previous.has("down"));
+      s.infinityReady = !this.enabled("skills") && this.infinityReady(p, p.previous.has("down"));
       if (p.grabbed && !p.stun) p.grabbed = false;
+      if (p.comboSpeed && this.now - p.speedAt >= CONFIG.skill.comboTimeout) p.comboSpeed = 0;
+      if (p.flashChain && !p.domain && this.now - p.lastFlashAt >= CONFIG.blackFlash.timeout) p.flashChain = 0;
       if (s.blackFlash && this.now - s.blackFlash.closes > 0.22) s.blackFlash = null;
       if (s.blackFlashResult && this.now >= p.flashResultUntil) s.blackFlashResult = "";
       for (const [key, buffered] of p.buffer) {
-        const limit = key === "super" ? config.superBuffer :
+        const limit = this.enabled("input") ? CONFIG.input.buffer : key === "super" ? config.superBuffer :
           key === "attack" || key === "skill" ? config.actionBuffer : config.inputBuffer;
         if (this.now - buffered.time > limit + epsilon) p.buffer.delete(key);
       }
     }
     incapacitated(p) {
-      return p.hp <= epsilon || p.clutched || p.knockdown || p.rise || p.landDown || p.stun || p.status.exhausted || p.emptyPending && !p.action;
+      return p.hp <= epsilon || p.boundUntil > this.now || p.reverse || p.clutched || p.knockdown || p.rise || p.landDown || p.stun || p.status.exhausted || p.emptyPending && !p.action;
     }
 
     control(p, opponent, input, flashing) {
@@ -400,7 +592,7 @@
       const cancel = (ids) => confirmed && ids.includes(chain);
       const consume = (...keys) => keys.forEach((key) => b.delete(key));
 
-      if (p.id === "edge" && !air && attack && dash && Math.abs(attack.time - dash.time) <= config.chord + epsilon) {
+      if (!this.enabled("skills") && p.id === "edge" && !air && attack && dash && Math.abs(attack.time - dash.time) <= config.chord + epsilon) {
         const dir = direction(attack) || direction(dash) || horizontalInput * p.facing;
         if (dir && (free || cancel(["echo"]))) {
           consume("attack", "dash");
@@ -414,13 +606,29 @@
         this.startAction(p, p.id + "Throw", p.facing, "grab");
         return;
       }
-      if (skill && free && !air && !skill.down && direction(skill) < 0) {
+      if (!this.enabled("skills") && skill && free && !air && !skill.down && direction(skill) < 0) {
         consume("skill");
         this.startAction(p, p.id + "AntiAir", p.facing, "skill");
         return;
       }
 
-      if (skill) {
+      if (skill && this.enabled("skills")) {
+        if ((free || confirmed) && !air && this.now >= p.abilityAt && p.meter >= CONFIG.skill.cost) {
+          consume("skill");
+          p.meter -= CONFIG.skill.cost;
+          p.abilityAt = this.now + CONFIG.skill.cooldown;
+          if (p.id === "pulse") this.startAction(p, "pulseFront", p.facing, "skill");
+          else if (p.id === "shear") this.startAction(p, "showcaseSlash", p.facing, "skill");
+          else {
+            const r = CONFIG.skill, mark = p.id === "prism";
+            const owned = this.zones.filter(z => z.owner === p);
+            if (owned.length >= r.limit) this.zones.splice(this.zones.indexOf(owned[0]), 1);
+            this.zones.push({ owner: p, mark, x: clamp(p.x + (mark ? p.facing * r.offset : 0), config.minX, config.maxX), until: this.now + (mark ? r.markDelay : r.lifetime) });
+            this.emit("action", p, { move: mark ? "mark" : "shadow" });
+          }
+          return;
+        }
+      } else if (skill) {
         const canSkill = free || p.id === "prism" && cancel(["prism1", "prism2", "prismFront"]) ||
           p.id === "shear" && cancel(["shear1", "shear2", "shearFront"]) ||
           p.id === "pulse" && cancel(["pulse1", "pulse2", "pulseFront"]) ||
@@ -510,7 +718,10 @@
       p.guarding = !p.y && (h.has("guard") || p.wakeGuardUntil > this.now);
       if (p.guarding && !h.has("guard") && p.wakeGuardCrouching) p.crouching = true;
       if (!p.guarding && !p.crouching) {
-        const speed = fighters[p.id].speed * (p.energy < config.lowEnergy ? 0.8 : 1) * (s.armor ? 1.25 : 1);
+        const wet = this.enabled("water") && !p.y && !p.domain && !opponent.domain && CONFIG.env.waterXs.some(x => Math.abs(x-p.x) <= CONFIG.env.waterWidth/2);
+      if (wet && !horizontalInput && p.wetDirection) p.x = clamp(p.x + p.wetDirection * CONFIG.env.push * config.step, config.minX, config.maxX);
+      p.wetDirection = wet ? horizontalInput : 0;
+      const speed = (wet ? CONFIG.env.waterBoost : 1) * (opponent.domain && opponent.id === "edge" ? CONFIG.domain.shadowSpeed : 1) * fighters[p.id].speed * (p.energy < config.lowEnergy ? 0.8 : 1) * (s.armor ? 1.25 : 1);
         p.x = clamp(p.x + horizontalInput * speed * config.step * (p.y ? 0.83 : 1), config.minX, config.maxX);
         p.walking = !!horizontalInput;
       }
@@ -529,7 +740,7 @@
       if (m.dashCooldown) p.dashAt = this.now + m.dashCooldown;
       const normal = /^(prism|shear|edge|pulse)([12345]|Front|Air|Low|Branch)$/.test(id);
       const sharpened = p.status.upgrade > 0 && (normal || id.startsWith("draw"));
-      const speed = (normal && p.energy < config.lowEnergy ? 1.2 : 1) *
+      const speed = (normal && this.enabled("skills") && p.id === "pulse" ? 1 / (1 + (p.comboSpeed ?? 0) * CONFIG.skill.comboSpeed) : 1) * (normal && p.energy < config.lowEnergy ? 1.2 : 1) *
         (normal && p.status.armor ? 0.8 : 1) * (sharpened ? config.drawBonus.time : 1);
       const action = {
         ...m, id, inputKey, age: 0, startedAt: this.now,
@@ -925,6 +1136,36 @@
       });
     }
 
+    updateShowcase(impacts) {
+      const r = CONFIG.skill, d = CONFIG.domain;
+      for (const p of this.players) {
+        const opponent = this.players[1-p.index], domain = p.domain;
+        if (!domain) continue;
+        if (this.now >= domain.until || !p.hp) { p.domain = null; continue; }
+        if (this.now < domain.next || (p.id !== "edge" && p.id !== "shear")) continue;
+        const shadow = p.id === "edge";
+        domain.next += shadow ? d.shadowInterval : d.slashInterval;
+        const facing = towards(p.x, opponent.x) || p.facing;
+        if (shadow) this.push(p, opponent, -facing, d.pull);
+        this.damage(p, opponent, { super: true }, (shadow ? d.shadowDamage : d.slashDamage) / CONFIG.damageScale);
+        this.effect("hit", p, opponent.x, opponent.y + 50, CONFIG.hitstop.flashLife, { facing });
+      }
+      this.zones = this.zones.filter(zone => {
+        const target = this.players[1-zone.owner.index];
+        const near = Math.abs(target.x - zone.x) <= r.radius && !target.y;
+        if (!zone.mark && this.now >= zone.until) return false;
+        if (!near && this.now < zone.until) return true;
+        if (zone.mark && Math.abs(target.x-zone.x) <= r.radius && target.y <= r.radius) impacts.push({ source: zone.owner, target, facing: towards(zone.x,target.x) || zone.owner.facing,
+          move: { ...moves.prism1, id: "showcaseMark", damage: r.damage, level: "mid" } });
+        if (near && !zone.mark) {
+          if (this.invulnerable(target)) return true;
+          target.boundUntil = this.now + r.bind;
+        }
+        this.effect("hit", zone.owner, zone.x, 24, CONFIG.hitstop.flashLife);
+        return false;
+      });
+    }
+
     lineHits(line, target) {
       if (line.horizontal) return target.y + 6 <= line.y + line.width;
       const low = target.y + 6;
@@ -1171,11 +1412,13 @@
       if (m.delayed) {
         bounce = this.queueHit("delayed", source, .20, m, { id: "pulseDelayed", name: "重拍回震", damage: 7, stun: .18 });
       }
-      if (source.id === "pulse" && action && !m.antiAir && !m.slam && m.damage && !m.super && !action.flashOpened) {
+      if ((this.enabled("blackFlash") || source.id === "pulse") && action && !m.grab && !m.antiAir && !m.slam && m.damage && !m.super && !action.flashOpened) {
         action.flashOpened = true;
         source.status.blackFlash = {
           since: this.now, opens: this.now + config.flashOpen, closes: this.now + config.flashClose,
           key: action.inputKey, move: m, x, y, bounce,
+          ...(this.enabled("blackFlash") ? { key: "attack", startedAt: action.startedAt, opens: this.now - CONFIG.blackFlash.pre,
+            closes: this.now + (source.id === "pulse" ? CONFIG.blackFlash.pulseWindow : CONFIG.blackFlash.window) * (source.id === "pulse" && source.domain ? 2 : 1) * (source.flashBonus ?? 1) } : {}),
         };
         source.status.blackFlashResult = "";
       }
@@ -1187,7 +1430,7 @@
       }
       this.effect(m.unavoidable && m.super ? "super-hit" : "hit", source, x, y, .26, { facing, combo: target.combo, move: m.id });
       this.emit("hit", source, { target: target.index, move: m.id, damage: impact.damage ?? target.lastDamage, x, y, combo: target.combo });
-      this.hitstop = Math.max(this.hitstop, m.super ? .055 : .039);
+      this.hitstop = Math.max(this.hitstop, this.enabled("time") ? (m.damage >= CONFIG.hitstop.heavyDamage ? CONFIG.hitstop.heavy : CONFIG.hitstop.light) : m.super ? .055 : .039);
     }
 
     queueHit(type, source, delay, base, extra) {
@@ -1200,9 +1443,38 @@
 
     damage(source, target, m, amount, sourceMeterLocked = !!this.activeSuper(source),
       targetMeterLocked = !!this.activeSuper(target)) {
+      if (this.enabled("resources")) {
+        amount *= (source.attackBonus ?? 1) * CONFIG.damageScale * (1 + this.resources.pressure(target) * CONFIG.gamble.damageBonus);
+        if (target.reverse && amount > 0) {
+          target.reverse = null;
+          target.stun = Math.max(target.stun, CONFIG.reverse.stun);
+          this.emit("reverse-break", target);
+        }
+        if (this.enabled("skills")) {
+          target.comboSpeed = 0;
+          if (source.id === "pulse" && !m.super) {
+            if (this.now - (source.speedAt ?? -Infinity) >= CONFIG.skill.comboTimeout) source.comboSpeed = 0;
+            source.comboSpeed = Math.min(CONFIG.skill.comboCap, (source.comboSpeed ?? 0) + 1);
+            source.speedAt = this.now;
+          }
+          if ((target.wounds ?? 0) >= CONFIG.skill.wound && source.id === "shear") { amount += CONFIG.skill.bonus; target.wounds = 0; }
+          if (m.id === "showcaseSlash") target.wounds = (target.wounds ?? 0) + 1;
+        }
+        if (m.blackFlash) {
+          this.resources.gain(source, CONFIG.ceGain.blackFlash);
+          this.resources.gain(target, CONFIG.ceGain.taken);
+        }
+        else {
+          if (!m.super) this.resources.gain(source, CONFIG.ceGain.hit);
+          this.resources.gain(target, CONFIG.ceGain.taken);
+        }
+      }
+      target.flashChain = 0;
       const loss = Math.min(target.hp, Math.max(0, Math.round(amount * 10) / 10));
       target.hp = Math.max(0, target.hp - loss);
       target.lastDamage = loss;
+      if (loss && this.enabled("entrances") && Math.random() < CONFIG.dialogue.chance) this.say(target, 1, CONFIG.dialogue.hit);
+      if (this.enabled("resources")) return;
       if (!m.super && !sourceMeterLocked) source.meter = Math.min(config.maxMeter, source.meter + loss / target.maxHP * config.meterOnHit);
       if (!targetMeterLocked) target.meter = Math.min(config.maxMeter, target.meter + loss / target.maxHP * config.meterOnDamage);
     }
@@ -1260,11 +1532,12 @@
       const window = source.status.blackFlash;
       if (!window || window.checked) return;
       const input = source.buffer.get(window.key);
-      if (!input || input.time <= window.since + epsilon) return;
+      if (!input || input.time <= (window.startedAt ?? window.since) + epsilon) return;
+      if (this.enabled("blackFlash") && source.attackGap < CONFIG.blackFlash.gap) return;
       window.checked = true;
       const early = input.time < window.opens - epsilon;
       const late = input.time > window.closes + epsilon;
-      if (early || late || target.flashes >= config.flashLimit || !source.hp || !target.hp) {
+      if (early || late || (!this.enabled("blackFlash") && target.flashes >= config.flashLimit) || !source.hp || !target.hp) {
         if (early || late) {
           source.status.blackFlashResult = early ? "早了" : "晚了";
           source.flashResultUntil = this.now + .65;
@@ -1287,12 +1560,20 @@
         if (m.id === "groundPunch") this.floorTarget(target, Math.max(target.knockdown, .53) + .19);
         target.stun += .10;
       }
-      this.damage(source, target, m, (window.bounce ? 15 : m.damage * .30) * getScale(target.combo));
+      if (this.enabled("blackFlash")) {
+        const rules = CONFIG.blackFlash;
+        if (!source.domain && this.now - (source.lastFlashAt ?? -Infinity) >= rules.timeout) source.flashChain = 0;
+        source.flashChain = Math.min(rules.chain, (source.flashChain ?? 0) + 1);
+        source.lastFlashAt = this.now;
+        const [base, step, cap] = source.id === "pulse" ? rules.pulse : rules.regular;
+        this.damage(source, target, { ...m, blackFlash: true }, m.damage * (Math.min(cap, base + (source.flashChain - 1) * step) - 1));
+        source.status.blackFlashResult = "黑闪 ×" + source.flashChain;
+      } else this.damage(source, target, m, (window.bounce ? 15 : m.damage * .30) * getScale(target.combo));
       this.trackPressure(target);
       this.endLongCombo(source, target, target.x >= source.x ? 1 : -1);
       this.effect("black-flash", source, window.x, window.y, .37);
       this.emit("black-flash", source, { target: target.index, move: m.id, damage: target.lastDamage, x: window.x, y: window.y });
-      this.hitstop = Math.max(this.hitstop, .065);
+      this.hitstop = Math.max(this.hitstop, this.enabled("time") ? CONFIG.hitstop.blackFlash : .065);
     }
 
     setPose(p, input) {
@@ -1305,7 +1586,7 @@
       else if (p.y) p.pose = "jump";
       else if (input.held.has("down")) p.pose = "crouch";
       else p.pose = horizontal(input) ? "walk" : "idle";
-      p.status.infinityReady = this.infinityReady(p, p.crouching);
+      p.status.infinityReady = !this.enabled("skills") && this.infinityReady(p, p.crouching);
     }
 
     finishCheck() {
@@ -1384,13 +1665,15 @@
 
     finishRound(winner, reason) {
       this.winner = winner;
+      if (winner !== null && this.enabled("entrances")) this.say(this.players[winner], 2, CONFIG.finish.final);
       this.reason = reason;
       if (winner !== null) this.wins[winner]++;
       this.clutch = null;
-      this.phase = this.wins.some(wins => wins >= config.roundsToWin) ? "match" : "round";
+      this.phase = this.wins.some(wins => wins >= this.roundsToWin) ? "match" : "round";
       this.projectiles = [];
       this.pending = [];
       this.effects = this.effects.filter(effect => ["hit", "black-flash", "block"].includes(effect.type));
+      if (reason === "ko" && this.enabled("time")) this.timing.finish = this.phase === "match" ? CONFIG.finish.final : CONFIG.finish.round;
       for (const p of this.players) {
         if (p.hp <= epsilon) {
           p.pose = "ko";
@@ -1410,5 +1693,5 @@
     }
   }
 
-  globalThis.Fight = Object.freeze({ Match, fighters, config, moves });
+  globalThis.Fight = Object.freeze({ Match, fighters, config, moves, CONFIG, TimeManager, FxManager, ResourceSystem, EnvManager });
 })();

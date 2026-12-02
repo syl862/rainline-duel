@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100c10">
   <title>咒术回站</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="combat.js?v=duel2" defer></script>
+  <link rel="stylesheet" href="style.css?v=showcase1">
+  <script src="combat.js?v=showcase1" defer></script>
   <script src="fighter-art.js?v=palm2" defer></script>
   <script src="skill-art.js?v=palm2" defer></script>
-  <script src="stage.js?v=duel2" defer></script>
-  <script src="cpu.js?v=duel2" defer></script>
-  <script src="app.js?v=duel2" defer></script>
+  <script src="stage.js?v=showcase1" defer></script>
+  <script src="cpu.js?v=showcase1" defer></script>
+  <script src="app.js?v=showcase1" defer></script>
 </head>
 <body>
   <main class="shell">
@@ -33,7 +33,7 @@
           <div class="actions">
             <button id="cpu-mode" class="primary" type="button">挑战电脑</button>
             <button id="local-mode" class="secondary" type="button">同键盘双人</button>
-            <button id="train-mode" class="secondary" type="button">末班车</button>
+            <button id="train-mode" class="secondary" type="button">末班车 Lite</button>
           </div>
         </div>
       </div>
@@ -49,7 +49,7 @@
         </div>
         <fieldset id="player-roster" class="roster"><legend>玩家 1</legend><div id="player-one-roster" class="cards"></div></fieldset>
         <fieldset id="opponent-roster" class="roster"><legend id="opponent-label">对手</legend><div id="player-two-roster" class="cards"></div></fieldset>
-        <p id="train-tip" hidden>你操作虎杖，守左侧蓝门。用 J 把咒物打进右侧橙门，先入两球获胜。按住 A 或 D 再按 J 可以指定出拳方向。咒物撞人会弹开，宿傩的横斩能截低球。击倒对手可以争取推进时间。</p>
+        <p id="train-tip" hidden>连续挑战五节车厢。每赢一场，恢复生命并选一项强化。最后一节是首领战。</p>
         <div class="actions select-actions">
           <button id="start-match" class="primary" type="button">进入战斗</button>
           <button id="selection-back" class="secondary" type="button">返回</button>
@@ -57,6 +57,7 @@
       </section>
 
       <section id="hud" class="hud" aria-label="战况" hidden></section>
+      <div id="touch-controls" class="touch-controls" hidden></div>
       <button id="pause-match" class="pause-button chip" type="button" hidden>暂停 Esc</button>
       <section id="overlay" class="overlay" aria-labelledby="overlay-title" hidden>
         <div class="dialog">
