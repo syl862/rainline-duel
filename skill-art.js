@@ -155,6 +155,24 @@
     const [primary,core]=colors[style]||['#b4a7ff','#f6eaff'];
     c.save();c.lineCap='round';c.lineJoin='round';c.globalAlpha=Math.pow(life,.73);
     switch(e.type){
+      case 'palm-draw':
+        for(let i=0;i<4;i++){
+          const at=Math.min(1,progress*1.23+i*.08);
+          const tx=x+(x2-x)*at, ty=y+(y2-y)*at-7+5*i;
+          path(c,[[tx+f*(10+i*5),ty-4],[tx,ty],[tx-f*(6+i),ty+3]],'#8cecff',1.6);
+        }
+        break;
+      case 'palm-contact':
+        ring(c,x,y,8+16*progress,17+25*progress,'#b8f6ff',1.7,-1.4,1.4,f>0?0:Math.PI);
+        break;
+      case 'slash-contact': {
+        const reverse=move==='shear2'||move==='shearLate';
+        const dy=reverse?-18:18;
+        path(c,[[x-19*f,y-dy],[x+19*f,y+dy]],'#ff617ba5',4);
+        path(c,[[x-19*f,y-dy],[x+19*f,y+dy]],'#ffe0ea',1.3);
+        if(move==='shear2')path(c,[[x-18*f,y+dy],[x+16*f,y-dy]],'#ff91a1aa',1.1);
+        break;
+      }
       case 'shrine-pulse':
         for(const dir of [-1,1]){
           path(c,[[x-dir*e.range,y-18*dir],[x+dir*e.range,y+18*dir]],'#fc456b66',7);
@@ -277,7 +295,9 @@
             }
           }
           if(e.fighter==='prism'){
-            ring(c,tx,ty,11+31*progress,5+12*progress,red?'#ff8797':primary,1.7,-1.65,1.65,f<0?Math.PI:0);
+            const palmReach=move==='prism1'||move==='prismFront';
+            const waveX=palmReach?x2-f*12:tx;
+            ring(c,waveX,ty,palmReach?12:11+31*progress,8+12*progress,red?'#ff8797':primary,1.7,-1.65,1.65,f<0?Math.PI:0);
           }
           if(e.fighter==='shear'){
             crescent(c,tx-f*13,ty+5,range*.71,24,f,.40,primary+'62',core,progress);

@@ -37,7 +37,18 @@
     low:[[1,-43],[51,-31],6,17], kick:[[11,-58],[17,-56],0,19]
   };
   // Each keyframe sets hips, shoulder, wrists and planted feet.
+  const timedStrikes=new Set(['prism1','prism2','prism3','prismFront','shear1','shear2','shearLate','shear3']);
   const authored = {
+    prismFront:[
+      [[-6,-50],[-6,-80],[24,-72],[-19,-56],[26,-9],[-19,0]],
+      [[5,-49],[16,-80],[50,-77],[-13,-54],[35,0],[-23,0]],
+      [[4,-50],[10,-81],[39,-76],[-14,-57],[33,0],[-23,0]],
+    ],
+    shearLate:[
+      [[4,-47],[10,-75],[34,-50],[-19,-50],[27,0],[-24,0]],
+      [[8,-46],[18,-78],[49,-97],[-13,-49],[31,0],[-23,0]],
+      [[4,-48],[13,-79],[38,-88],[-16,-48],[28,0],[-24,0]],
+    ],
     shrineFinish:[
       [[-5,-43],[-14,-84],[-3,-92],[-16,-52],[23,0],[-30,0]],
       [[12,-39],[34,-72],[74,-57],[-6,-53],[39,0],[-24,0]],
@@ -54,9 +65,9 @@
       [[5,-51],[10,-81],[35,-76],[-12,-62],[23,0],[-21,0]],
     ],
     prism2:[
-      [[-4,-47],[3,-75],[18,-65],[-13,-59],[23,0],[-25,0]],
-      [[8,-49],[26,-78],[29,-61],[13,-75],[32,0],[-20,0]],
-      [[9,-49],[20,-78],[30,-66],[2,-70],[32,0],[-20,0]],
+      [[3,-51],[13,-82],[47,-78],[-14,-56],[23,0],[-21,0]],
+      [[0,-51],[7,-81],[41,-70],[-14,-53],[24,0],[-21,0]],
+      [[-5,-50],[0,-79],[24,-77],[-12,-56],[22,0],[-22,0]],
     ],
     prism3:[
       [[-8,-48],[-7,-78],[13,-64],[7,-62],[20,0],[-23,0]],
@@ -69,9 +80,9 @@
       [[8,-44],[24,-71],[44,-53],[-10,-44],[32,0],[-22,0]],
     ],
     shear2:[
-      [[-3,-43],[10,-71],[27,-48],[-20,-46],[26,0],[-25,0]],
-      [[9,-46],[23,-77],[22,-64],[49,-66],[33,0],[-22,0]],
-      [[9,-45],[18,-76],[27,-67],[34,-58],[33,0],[-22,0]],
+      [[7,-46],[17,-74],[43,-55],[-15,-47],[30,0],[-22,0]],
+      [[4,-46],[13,-77],[45,-97],[-18,-51],[31,0],[-23,0]],
+      [[3,-47],[11,-79],[35,-90],[-17,-52],[29,0],[-23,0]],
     ],
     shear3:[
       [[-9,-47],[-2,-77],[3,-100],[-17,-37],[24,0],[-25,0]],
@@ -192,8 +203,9 @@
     const frames=authored[a.id];
     if(frames){
       const [wind,impact,recoil]=frames, {age,startup,active,recovery}=a;
-      const coil=startup*.64, contact=startup+active*.18, exit=startup+active*.83;
-      if(age<coil)return blend(p,wind,ease(age/coil));
+      const timed=timedStrikes.has(a.id);
+      const coil=startup*(timed?.42:.64), contact=startup+(timed?0:active*.18), exit=startup+active*.83;
+      if(age<coil)return blend(timed&&s.entry?s.entry:p,wind,ease(age/coil));
       if(age<contact)return blend(wind,impact,ease((age-coil)/(contact-coil)));
       if(a.id==='wave'){
         const ending=startup+active+recovery;
@@ -236,7 +248,6 @@
       s.stride=walking;
       s.time=t;s.x=x;
     }
-    const next=targetPose(f,s,t);
     const facing=f.action?.facing||f.facing;
     if(s.action!==f.action || s.facing!==facing){
       s.entry=s.facing===facing?s.joints:null;
@@ -244,10 +255,12 @@
       s.action=f.action;
       s.facing=facing;
     }
+    const next=targetPose(f,s,t);
+    const timed=timedStrikes.has(f.action?.id);
     const duration=f.action?Math.min(.055,f.action.startup*.67):.09;
-    const settle=s.entry?ease((t-s.entered)/duration):1;
+    const settle=s.entry&&!timed?ease((t-s.entered)/duration):1;
     const target=s.entry&&settle<1?blend(s.entry,next,settle):next;
-    if(!s.joints)s.joints=target;
+    if(!s.joints||timed)s.joints=target;
     else if(dt)s.joints=blend(s.joints,target,1-Math.exp(-dt*(f.action?100:s.stride?58:35)));
     if(f.id==='edge'){
       const angle=bladeAngle(f.action,f.pose);
@@ -364,7 +377,7 @@
     c.restore();
   }
 
-  function draw(c,f,t,x=f.x){
+  function draw(c,f,t,x=f.x,opponent){
     const rig=rigs[f.id];
     if(!rig||!atlas?.naturalWidth)return false;
     const r=rig.rest, column=rig.column*width, pose=update(f,t,x), base=idle[f.id];
@@ -381,12 +394,20 @@
       const gain=f.id==='edge'&&i===2?.53:1;
       return at(r[i],change[0]*.79*gain/unit,change[1]*.89*gain/unit);
     });
+    const facing=f.action?.facing||f.facing||1;
+    const close=opponent&&Math.abs(f.y-opponent.y)<52&&timedStrikes.has(f.action?.id);
+    const contact=close?(opponent.x-x)*facing:Infinity;
+    if(contact>=0&&contact<94){
+      const limit=r[0][0]+(contact-20)/unit;
+      p[1][0]=Math.min(p[1][0],limit);
+      p[2][0]=Math.min(p[2][0],limit-4);
+      p[3][0]=Math.min(p[3][0],limit-5);
+    }
     for(const [i,[a,b]] of joints.entries()){
       const da=delta(p[a],r[a]), db=delta(p[b],r[b]);
       const bias=i<2?.51:.47;
       p.push(at(r[6+i],mix(da[0],db[0],bias),mix(da[1],db[1],bias)));
     }
-    const facing=f.action?.facing||f.facing||1;
     c.save();
     c.scale(facing*unit,unit);c.translate(-r[0][0],-floor);
     if(f.pose==='idle'&&!f.action&&!f.clutched&&pose.every((point,i)=>length(delta(point,base[i]))<2)){

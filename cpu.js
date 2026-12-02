@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const ranges={prism:125,shear:120,edge:134,pulse:89};
+  const ranges={prism:150,shear:120,edge:134,pulse:89};
 
   class CPU {
     constructor(difficulty='normal') {

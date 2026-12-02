@@ -738,7 +738,7 @@ test("combo splash waits for ground contact and wake ripple has a bounded gamepl
 });
 
 test("Gojo links all three palms from the first palm's maximum range", () => {
-  const m = pair("prism", "pulse", 350, 475);
+  const m = pair("prism", "pulse", 350, 500);
   for (const id of ["prism1", "prism2", "prism3"]) {
     step(m, "attack");
     until(m, "hit", id);
@@ -771,5 +771,31 @@ test("Sukuna gains a counter bonus for horizontal slash and a punish bonus for C
     if (phase === "recovery") target.action.age = target.action.startup + target.action.active;
     assert(advance(m, 8).some(e => e.type === "counter-cut" && e.move === id));
     assert.equal(target.lastDamage, damage);
+  }
+});
+
+test("Gojo's planted front palm covers 160 pixels from its starting point", () => {
+  const match = pair("prism", "pulse", 390, 550);
+  step(match, "attack", "right");
+  until(match, "hit", "prismFront");
+  const [gojo, target] = match.players;
+  assert(Math.abs(gojo.x - (390 + moves.prismFront.startup * moves.prismFront.stride)) < 1e-8);
+  assert.equal(target.lastDamage, moves.prismFront.damage);
+});
+
+test("Gojo and Sukuna stop their planted steps before crossing a cornered rival", () => {
+  for (const [id, attack] of [["prism", "prismFront"], ["shear", "shear3"]]) {
+    for (const direction of [-1, 1]) {
+      const wall = direction === 1 ? config.maxX : config.minX;
+      const room = config.bodyGap + 15;
+      const match = pair(id, "pulse", wall - direction * room, wall);
+      const [player, target] = match.players;
+      match.startAction(player, attack, direction);
+      for (let frame = 0; frame < 26; frame++) {
+        step(match);
+        assert((target.x - player.x) * direction >= config.bodyGap + 12 - 1e-8);
+      }
+      assert.equal(target.x, wall);
+    }
   }
 });

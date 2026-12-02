@@ -29,11 +29,11 @@
   }
 
   const moves = {
-    prism1: move("掌前冲击", .067, .085, .145, 9, 125, { push: 6 }),
-    prism2: move("苍引掌", .08, .085, .165, 11, 138, { pullShort: 25, push: 0, maxY: 125 }),
-    prism3: move("震开", .108, .10, .26, 15, 133, { resetGap: 122, push: 0, stun: .37 }),
-    prismLift: move("赫·挑掌", .108, .10, .26, 15, 133, { cost: 24, launch: 510, push: 23, stun: .59 }),
-    prismFront: move("滑掌", 0.112, 0.10, 0.21, 10, 85, { stride: 285, push: 7 }),
+    prism1: move("掌前冲击", .067, .085, .145, 9, 150, { push: 6 }),
+    prism2: move("苍引掌", .08, .085, .165, 11, 163, { pullShort: 34, push: 0, maxY: 125 }),
+    prism3: move("震开", .108, .10, .26, 15, 151, { resetGap: 122, push: 0, stun: .37 }),
+    prismLift: move("赫·挑掌", .108, .10, .26, 15, 151, { cost: 24, launch: 510, push: 23, stun: .59 }),
+    prismFront: move("滑掌", 0.112, 0.10, 0.21, 10, 133, { stride: 245, push: 7, plantStep: true }),
     prismLow: move("绊扫", 0.105, 0.10, 0.20, 11, 85, { level: "low", maxY: 25, push: 16 }),
     prismAir: move("坠掌", 0.08, 0.13, 0.16, 11, 88, { level: "overhead" }),
     prismDash: move("瞬移", 0.05, 0.055, 0.125, 0, 0, { dash: "blink", distance: 150, cost: 16, dashCooldown: 0.55, invuln: [0.028, 0.118] }),
@@ -44,7 +44,7 @@
 
     shear1: move("单指斜斩", .078, .085, .15, 9, 120, { push: 7 }),
     shear2: move("交叉斩", .088, .085, .17, 10, 130, { push: 7 }),
-    shear3: move("踏步袈裟斩", .113, .10, .34, 14, 142, { stride: 130, down: .46, push: 52 }),
+    shear3: move("踏步袈裟斩", .113, .10, .34, 14, 142, { stride: 130, plantStep: true, down: .46, push: 52 }),
     shearLate: move("延迟追斩", .245, .09, .30, 13, 152, { push: 10, stun: .32 }),
     cleave: move("捌", .15, .09, .33, 19, 90, { cost: 19, cooldown: .8, punishBonus: 4 }),
     shearBranch: move("跨步掌", 0.11, 0.11, 0.19, 9, 95, { stride: 220, stun: 0.34, push: 7 }),
@@ -105,7 +105,7 @@
   }
 
   for (const [id, attack] of Object.entries(moves)) {
-    if (["prism1","prism2","prism3","shear1","shear2","shear3"].includes(id)) continue;
+    if (["prism1","prism2","prism3","prismFront","shear1","shear2","shear3"].includes(id)) continue;
     if (/^(prism|shear|edge|pulse)([1-5]|Front|Air|Low|Branch)$/.test(id)) {
       attack.range = Math.round(attack.range * (id.endsWith("Front") ? 1.10 : 1.15));
     }
@@ -642,7 +642,16 @@
       const nowActive = a.age + epsilon >= a.startup;
       a.phase = !nowActive ? "startup" : a.age < a.startup + a.active - epsilon ? "active" : "recovery";
       a.newlyActive = nowActive && lastAge < a.startup - epsilon;
-      if (a.stride && (a.dash ? a.phase === "active" && !a.crossed : a.phase !== "recovery")) {
+      if (a.plantStep && lastAge < a.startup - epsilon) {
+        const other = this.players[1 - p.index];
+        const stride = a.stride * Math.max(0, Math.min(dt, a.startup - lastAge));
+        const gap = (other.x - p.x) * a.facing;
+        const clearance = Math.abs(other.y - p.y) <= 63
+          ? Math.max(0, gap - config.bodyGap - 12)
+          : stride;
+        p.x = clamp(p.x + a.facing * Math.min(stride, clearance), config.minX, config.maxX);
+      }
+      if (!a.plantStep && a.stride && (a.dash ? a.phase === "active" && !a.crossed : a.phase !== "recovery")) {
         p.x = clamp(p.x + a.facing * a.stride * dt * (a.dash ? 1 : a.phase === "startup" ? 1 : .32), config.minX, config.maxX);
       }
       if (a.dash === "blink" && a.newlyActive) {
@@ -1080,6 +1089,10 @@
           const gap = source.x - target.x;
           target.x += Math.sign(gap) * Math.min(m.pullShort, Math.max(0, Math.abs(gap) - 52));
           target.vx = 0;
+          if (m.id === "prism2") {
+            this.effect("palm-draw", source, x, y, .21,
+              { x2: source.x + facing * Math.min(42, Math.abs(x-source.x)*.66), y2: source.y + 67, facing });
+          }
         }
         if (m.pull && !target.pulled) {
           target.pulled = true;
@@ -1130,6 +1143,11 @@
         source.status.blackFlashResult = "";
       }
 
+      if (m.id === "prism1" || m.id === "prismFront" || m.id === "prism3" ||
+        m.id === "shear1" || m.id === "shear2" || m.id === "shearLate" || m.id === "shear3") {
+        this.effect(source.id === "prism" ? "palm-contact" : "slash-contact",
+          source, x, y, .14, { facing, move: m.id });
+      }
       this.effect(m.unavoidable && m.super ? "super-hit" : "hit", source, x, y, .26, { facing, combo: target.combo, move: m.id });
       this.emit("hit", source, { target: target.index, move: m.id, damage: impact.damage ?? target.lastDamage, x, y, combo: target.combo });
       this.hitstop = Math.max(this.hitstop, m.super ? .055 : .039);
