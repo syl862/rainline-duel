@@ -108,27 +108,6 @@ test("Last Train opens with fixed fighters, advances after a goal and ends at tw
   assert.equal(app.match.wins[0], 0);
 });
 
-test("the title challenge starts a selected fighter against the fixed CPU opponent", () => {
-  const app = browserFixture();
-  app.click("puddle-mode");
-  assert.equal(app.ids.get("challenge-tip").hidden, false);
-  assert.equal(app.ids.get("opponent-roster").hidden, true);
-  app.choose("one", "pulse");
-  app.click("start-match");
-  app.tick();
-  assert.equal(app.match.players[0].id, "pulse");
-  assert.equal(app.match.players[1].id, "shear");
-  assert.equal(app.ids.get("side-1").textContent, "CPU");
-  assert.equal(app.match.puddle.state, "waiting");
-  app.tick(25, 55);
-  assert.notEqual(app.match.puddle.state, "waiting");
-  app.click("home-button");
-  app.click("local-mode");
-  assert.equal(app.ids.get("opponent-roster").hidden, false);
-  app.click("start-match");
-  app.tick();
-  assert.equal(app.match.puddle, null);
-});
 
 test("entry runs local mirror play, both key layouts, pause, round win, rematch and menus", () => {
   const app = browserFixture();

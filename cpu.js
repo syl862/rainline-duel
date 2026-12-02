@@ -122,17 +122,7 @@
         this.nextDecision=now+(this.normal?.15+this.random()*.21:.27+this.random()*.32);
         this.direction=gap>range-14?forward:null;
         this.crouch=false;
-        const puddle=match.puddle;
-        const ready=!me.action&&!me.y&&!match.incapacitated(me)&&!me.blockstun;
-        if(ready&&puddle?.state==='waiting'&&gap>150&&me.energy>=22&&now>=me.abilityAt) {
-          this.direction=null;
-          this.crouch=true;
-          pressed.add('skill');
-        } else if(ready&&puddle?.state==='charged'&&Math.abs(me.x-puddle.x)<=90&&
-          me.x!==puddle.x&&now>=me.dashAt&&rate<.32) {
-          this.direction=me.x>puddle.x?'left':'right';
-          pressed.add('dash');
-        } else if(!me.action&&((me.meter>=100&&rate<.55)||(me.status.fieldPulses===2&&gap<410&&rate<.78))) {
+        if(!me.action&&((me.meter>=100&&rate<.55)||(me.status.fieldPulses===2&&gap<410&&rate<.78))) {
           pressed.add('super');
         } else if(me.status.summon?.charges && !me.status.summon.action &&
           now>=me.status.summon.readyAt && Math.abs(me.status.summon.x-opponent.x)<100 &&

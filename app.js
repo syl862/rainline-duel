@@ -160,14 +160,12 @@
     cpu = null;
     paused = false;
     setScreen("select");
-    byId("challenge-tip").hidden = next !== "puddle";
-    byId("opponent-roster").hidden = next === "puddle" || next === "train";
+    byId("opponent-roster").hidden = next === "train";
     byId("player-roster").hidden = next === "train";
     byId("train-tip").hidden = next !== "train";
     byId("mode-label").textContent = next === "cpu" ? "挑战电脑" : "同键盘双人";
     byId("opponent-label").textContent = next === "cpu" ? "选择电脑对手" : "玩家 2";
     byId("difficulty-controls").hidden = next !== "cpu";
-    if (next === "puddle") byId("mode-label").textContent = "单人挑战 · 积水反斩";
     if (next === "train") {
       byId("mode-label").textContent = "单人挑战 · 末班车";
       byId("start-match").focus();
@@ -291,11 +289,10 @@
   function startMatch() {
     resumeAudio();
     difficulty = document.querySelector('input[name="difficulty"]:checked').value;
-    const puddleChallenge = mode === "puddle";
     const lastTrain = mode === "train";
-    const roster = lastTrain ? ["pulse", "shear"] : puddleChallenge ? [selection[0], "shear"] : [...selection];
-    match = new Fight.Match(roster, { puddleChallenge, lastTrain });
-    cpu = mode === "local" ? null : new CPU(puddleChallenge || lastTrain ? "normal" : difficulty);
+    const roster = lastTrain ? ["pulse", "shear"] : [...selection];
+    match = new Fight.Match(roster, { lastTrain });
+    cpu = mode === "local" ? null : new CPU(lastTrain ? "normal" : difficulty);
     paused = false;
     setScreen("fight");
     for (const [side, player] of match.players.entries()) {
@@ -484,7 +481,6 @@
   showKeys();
   byId("home-button").addEventListener("click", goHome);
   byId("cpu-mode").addEventListener("click", () => selectMode("cpu"));
-  byId("puddle-mode").addEventListener("click", () => selectMode("puddle"));
   byId("train-mode").addEventListener("click", () => selectMode("train"));
   byId("local-mode").addEventListener("click", () => selectMode("local"));
   byId("selection-back").addEventListener("click", goHome);
