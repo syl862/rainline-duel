@@ -7,7 +7,7 @@
     floor: 430, width: 1100, height: 530, maxEnergy: 100, maxMeter: 100,
     rechargeDelay: 0.6, rechargeRate: 20, lowEnergy: 25, exhaustTime: 0.9,
     throwGrace: 0.16, throwTech: .13, inputBuffer: 0.14, actionBuffer: 0.24, superBuffer: 0.34, chord: 0.08, gravity: 1550,
-    wakeGrace: 0.10, comboWakeGrace: .18, comboLimit: 2.2, shrineRadius: 270, bodyGap: 39, dashCrossTime: 0.10,
+    wakeGrace: 0.10, comboWakeGrace: .18, comboLimit: 2.2, pressureReset: .25, pressureHitLimit: 8, shrineRadius: 270, bodyGap: 39, dashCrossTime: 0.10,
     startingMeter: 20, meterOnHit: 185, meterOnDamage: 90,
     flashOpen: 0.09, flashClose: 0.16, comboScales: [1, 0.84, 0.72, 0.62, 0.54, 0.47, 0.42],
     prismShieldCost: 18, prismShieldInterval: 2.5, prismBurstDelay: 0.45,
@@ -31,7 +31,7 @@
   const moves = {
     prism1: move("掌前冲击", .067, .085, .145, 9, 150, { push: 6 }),
     prism2: move("苍引掌", .08, .085, .165, 11, 163, { pullShort: 34, push: 0, maxY: 125 }),
-    prism3: move("震开", .108, .10, .26, 15, 151, { resetGap: 122, push: 0, stun: .37 }),
+    prism3: move("震开", .108, .10, .26, 15, 151, { resetGap: 122, push: 0, stun: .24 }),
     prismLift: move("赫·挑掌", .108, .10, .26, 15, 151, { cost: 24, launch: 510, push: 23, stun: .59 }),
     prismFront: move("滑掌", 0.112, 0.10, 0.21, 10, 133, { stride: 245, push: 7, plantStep: true }),
     prismLow: move("绊扫", 0.105, 0.10, 0.20, 11, 85, { level: "low", maxY: 25, push: 16 }),
@@ -311,6 +311,10 @@
       }
       for (const key of ["field", "fieldFinish", "upgrade", "mark", "armor", "energyFlash", "exhausted"]) {
         s[key] = Math.max(0, s[key] - dt);
+      }
+      if (p.pressureHits && !this.incapacitated(p) && !p.blockstun && !p.wakeReady) {
+        p.pressureFree += dt;
+        if (p.pressureFree >= config.pressureReset - epsilon) p.pressureHits = 0;
       }
       if (!s.mark) p.markOwner = null;
       if (!s.field) s.fieldPulses = 0;
@@ -979,7 +983,7 @@
         p.action.phase !== "recovery" && !p.clutched;
       impact.sourceMeterLocked = !!this.activeSuper(impact.source);
       impact.targetMeterLocked = !!this.activeSuper(p);
-      if (!p.hp || p.comboFall || !unavoidable && (this.invulnerable(p) || m.grab && !canThrow)) {
+      if (!p.hp || p.comboFall || p.comboRecovering && p.wakeProtection > epsilon || !unavoidable && (this.invulnerable(p) || m.grab && !canThrow)) {
         impact.result = "miss";
       } else if (!unavoidable && !m.grab && p.guarding &&
         (m.level === "mid" || m.level === "low" && p.crouching || m.level === "overhead" && !p.crouching)) {
@@ -1028,8 +1032,8 @@
 
       const scale = m.unscaled ? 1 : getScale(target.combo);
       this.damage(source, target, m, (m.damage + (impact.counter ? m.counterBonus : 0) + (impact.punish ? m.punishBonus : 0)) * scale, impact.sourceMeterLocked, impact.targetMeterLocked);
-      if (!target.combo) target.comboStartedAt = this.now;
       target.combo++;
+      this.trackPressure(target);
       if (this.endLongCombo(source, target, facing)) {
         this.emit("hit", source, { target: target.index, move: m.id, damage: target.lastDamage, x, y, combo: target.combo });
         return;
@@ -1170,8 +1174,16 @@
       if (!targetMeterLocked) target.meter = Math.min(config.maxMeter, target.meter + loss / target.maxHP * config.meterOnDamage);
     }
 
+    trackPressure(target) {
+      if (!target.pressureHits) target.pressureStartedAt = this.now;
+      target.pressureHits = (target.pressureHits || 0) + 1;
+      target.pressureFree = 0;
+    }
+
     endLongCombo(source, target, facing) {
-      if (!target.combo || this.now - target.comboStartedAt < config.comboLimit - epsilon) return false;
+      if (!target.pressureHits || (target.pressureHits < config.pressureHitLimit &&
+        this.now - target.pressureStartedAt < config.comboLimit - epsilon)) return false;
+      target.pressureHits = 0;
       target.comboFall = true;
       target.stun = .13;
       target.blockstun = 0;
@@ -1232,7 +1244,7 @@
     }
 
     applyBlackFlash({ source, target, window }) {
-      if (target.comboFall) return;
+      if (target.comboFall || target.comboRecovering && target.wakeProtection > epsilon) return;
       source.status.blackFlashResult = "黑闪";
       source.flashResultUntil = this.now + .75;
       target.flashes++;
@@ -1243,6 +1255,7 @@
         target.stun += .10;
       }
       this.damage(source, target, m, (window.bounce ? 15 : m.damage * .30) * getScale(target.combo));
+      this.trackPressure(target);
       this.endLongCombo(source, target, target.x >= source.x ? 1 : -1);
       this.effect("black-flash", source, window.x, window.y, .37);
       this.emit("black-flash", source, { target: target.index, move: m.id, damage: target.lastDamage, x: window.x, y: window.y });

@@ -678,7 +678,9 @@ test("a long combo ends in protected knockdown even when another hit lands on th
   const match = pair("pulse", "edge");
   const [source, target] = match.players;
   target.combo = 6;
-  target.comboStartedAt = 0;
+  target.pressureHits = 6;
+  target.pressureFree = 0;
+  target.pressureStartedAt = 0;
   target.stun = .4;
   match.now = config.comboLimit;
   const move = { ...moves.pulse1, id: "pulse1" };
@@ -722,7 +724,9 @@ test("combo splash waits for ground contact and wake ripple has a bounded gamepl
   const match = pair("pulse", "edge");
   const [source, target] = match.players;
   target.combo = 6;
-  target.comboStartedAt = 0;
+  target.pressureHits = 6;
+  target.pressureFree = 0;
+  target.pressureStartedAt = 0;
   target.y = 85;
   match.now = config.comboLimit;
   assert(match.endLongCombo(source, target, 1));
@@ -798,4 +802,44 @@ test("Gojo and Sukuna stop their planted steps before crossing a cornered rival"
       assert.equal(target.x, wall);
     }
   }
+});
+
+test("mashing Gojo's palms near a wall cannot reset combo compensation through tiny gaps", () => {
+  for (const cadence of [12, 23, 38]) {
+    const match = pair("prism", "pulse", 800, 923);
+    const target = match.players[1];
+    let fell = false, woke = false, hits = 0;
+    for (let frame = 0; frame < 650 && !woke; frame++) {
+      const events = step(match, frame % cadence === 0 ? "attack" : "", "", "", fell ? "guard" : "");
+      hits += events.filter(e => e.type === "hit").length;
+      fell ||= events.some(e => e.type === "combo-fall");
+      woke = target.comboRecovering && target.wakeProtection > 0 && target.guarding;
+    }
+    assert(fell && woke, "missing protected recovery at cadence " + cadence);
+    assert(hits <= config.pressureHitLimit);
+  }
+});
+
+test("a real neutral gap resets pressure hits", () => {
+  const match = pair("pulse", "edge");
+  step(match, "attack");
+  until(match, "hit", "pulse1");
+  assert.equal(match.players[1].pressureHits, 1);
+  advance(match, 75);
+  assert.equal(match.players[1].pressureHits, 0);
+});
+
+test("holding guard after Gojo's third palm blocks the next opening palm", () => {
+  const match = pair("prism", "pulse", 800, 923);
+  for (const id of ["prism1", "prism2", "prism3"]) {
+    step(match, "attack");
+    until(match, "hit", id);
+    advance(match, 6);
+  }
+  let blocked = false;
+  for (let frame = 0; frame < 120 && !blocked; frame++) {
+    blocked = step(match, frame % 12 === 0 ? "attack" : "", "", "", "guard")
+      .some(e => e.type === "block" && e.move === "prism1");
+  }
+  assert(blocked);
 });
