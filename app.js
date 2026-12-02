@@ -156,12 +156,19 @@
     paused = false;
     setScreen("select");
     byId("challenge-tip").hidden = next !== "puddle";
-    byId("opponent-roster").hidden = next === "puddle";
+    byId("opponent-roster").hidden = next === "puddle" || next === "train";
+    byId("player-roster").hidden = next === "train";
+    byId("train-tip").hidden = next !== "train";
     byId("mode-label").textContent = next === "cpu" ? "挑战电脑" : "同键盘双人";
     byId("opponent-label").textContent = next === "cpu" ? "选择电脑对手" : "玩家 2";
     byId("difficulty-controls").hidden = next !== "cpu";
     if (next === "puddle") byId("mode-label").textContent = "单人挑战 · 积水反斩";
-    byId("player-one-roster").querySelector('[aria-pressed="true"]').focus();
+    if (next === "train") {
+      byId("mode-label").textContent = "单人挑战 · 末班车";
+      byId("start-match").focus();
+    } else {
+      byId("player-one-roster").querySelector('[aria-pressed="true"]').focus();
+    }
   }
 
   function sideName(side) {
@@ -257,6 +264,13 @@
       else if (buffered && !player.status.summon) text = "大招未满 · " + Math.floor(player.meter) + "%";
       setText(byId("super-label-" + side), text);
     }
+    if (match.lastTrain) {
+      setText(byId("time-remaining"), match.wins.join(" – "));
+      byId("time-remaining").setAttribute("aria-label", "进球比分 " + match.wins.join(" 比 "));
+      setText(byId("round-number"), "先入两球");
+    } else {
+      byId("time-remaining").setAttribute("aria-label", "剩余时间");
+    }
   }
 
   function resumeFight() {
@@ -271,8 +285,10 @@
     resumeAudio();
     difficulty = document.querySelector('input[name="difficulty"]:checked').value;
     const puddleChallenge = mode === "puddle";
-    match = new Fight.Match(puddleChallenge ? [selection[0], "shear"] : [...selection], { puddleChallenge });
-    cpu = mode === "local" ? null : new CPU(puddleChallenge ? "normal" : difficulty);
+    const lastTrain = mode === "train";
+    const roster = lastTrain ? ["pulse", "shear"] : puddleChallenge ? [selection[0], "shear"] : [...selection];
+    match = new Fight.Match(roster, { puddleChallenge, lastTrain });
+    cpu = mode === "local" ? null : new CPU(puddleChallenge || lastTrain ? "normal" : difficulty);
     paused = false;
     setScreen("fight");
     for (const [side, player] of match.players.entries()) {
@@ -282,7 +298,7 @@
       byId("side-" + side).textContent = sideName(side);
     }
     resumeFight();
-    byId("announcement").textContent = "第 " + match.round + " 回合开始";
+    byId("announcement").textContent = lastTrain ? "开球，先入两球获胜" : "第 " + match.round + " 回合开始";
     if (sound) playTone(310, 0.13, 0.04);
   }
 
@@ -305,6 +321,7 @@
     const victor = tied ? "" : sideName(match.winner) + " " + Fight.fighters[match.players[match.winner].id].name;
     const score = "比分 " + match.wins.join(" 比 ");
     const reason = {
+      goal: "咒物入门",
       ko: "击倒决胜",
       timeout: "时间到，按剩余生命比例决胜",
       "double-ko": "双方同时倒地",
@@ -312,14 +329,14 @@
     }[match.reason] ?? (tied ? "双方打成平局" : "回合结束");
     if (match.phase === "match") {
       showOverlay("对局结束", victor + " 获胜", reason + " · " + score, [
-        ["再战", startMatch], ["重新选角", () => selectMode()], ["返回首页", goHome]
+        ["再战", startMatch], [match.lastTrain ? "挑战说明" : "重新选角", () => selectMode()], ["返回首页", goHome]
       ]);
     } else {
       showOverlay("第 " + match.round + " 回合", tied ? "本回合平局" : victor + " 赢得回合", reason + " · " + score, [
-        [tied ? "重打回合" : "下一回合", () => {
+        [match.lastTrain ? "重新开球" : tied ? "重打回合" : "下一回合", () => {
           match.nextRound();
           resumeFight();
-          byId("announcement").textContent = "第 " + match.round + " 回合开始";
+          byId("announcement").textContent = match.lastTrain ? "重新开球" : "第 " + match.round + " 回合开始";
         }],
         ["返回首页", goHome]
       ]);
@@ -461,6 +478,7 @@
   byId("home-button").addEventListener("click", goHome);
   byId("cpu-mode").addEventListener("click", () => selectMode("cpu"));
   byId("puddle-mode").addEventListener("click", () => selectMode("puddle"));
+  byId("train-mode").addEventListener("click", () => selectMode("train"));
   byId("local-mode").addEventListener("click", () => selectMode("local"));
   byId("selection-back").addEventListener("click", goHome);
   byId("start-match").addEventListener("click", startMatch);

@@ -253,6 +253,24 @@
     c.save();
     c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
     background(c,t);
+    const relic=match?.relic;
+    if(relic){
+      for(const [x,color,label] of [[68,'#7de4ef','己方车门'],[1032,'#ffba81','对方车门']]){
+        const left=x-32, top=FLOOR-112;
+        c.fillStyle='#0b1525';
+        c.fillRect(left,top,64,112);
+        c.strokeStyle=color;
+        c.lineWidth=3;
+        c.strokeRect(left,top,64,112);
+        line(c,color,2,[left,FLOOR-91],[left+64,FLOOR-91]);
+        c.save();
+        c.textAlign='center';
+        c.font='bold 13px sans-serif';
+        c.fillStyle=color;
+        c.fillText(label,x,top-9);
+        c.restore();
+      }
+    }
     const players=match?.players||selection.map((id,i)=>({id,x:i===0?380:720,y:0,facing:i===0?1:-1,pose:'idle'}));
     const fightTime=match?.now??t;
     if(players.some(p=>p.status?.field>0)){
@@ -274,6 +292,7 @@
     }
     for(const e of match?.effects||[]) if(e.type==='diagonal'||e.type==='horizontal-warning') SkillArt.effect(c,e,FLOOR,fightTime);
     players.forEach((p,i)=>{
+      if(relic&&p.hp<=0) return;
       const prev=interpolation?.previous[i], drawBetween=prev?.player===p && Math.abs(prev.x-p.x)<24;
       const remainder=drawBetween?1-interpolation.fraction:0;
       const x=drawBetween?p.x+(prev.x-p.x)*remainder:p.x;
@@ -313,6 +332,13 @@
       if(p.status?.mark>0) disc(c,p.x,y-36,4,4,'#86bfff');
     });
     for(const q of match?.projectiles||[])SkillArt.projectile(c,q,FLOOR,fightTime);
+    if(relic){
+      const y=FLOOR-relic.y;
+      disc(c,relic.x,FLOOR+3,17,4,'#140b24aa');
+      disc(c,relic.x,y,19,19,'#c78fff55');
+      disc(c,relic.x,y,12,12,'#e4c3ff');
+      disc(c,relic.x,y,6,6,'#7546b4');
+    }
     for(const e of match?.effects||[]) {
       if(e.type==='horizontal-warning') continue;
       if(e.type==='diagonal') {

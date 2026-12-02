@@ -89,6 +89,29 @@
         pressed.add(black.key);
       }
       if(held.has('guard')) return input;
+      if(match.relic) {
+        const ball=match.relic;
+        const facing=forward==='left'?-1:1;
+        const ballGap=ball.x-me.x;
+        const linedUp=ballGap<=0&&ballGap>-103;
+        const ready=!me.action&&!me.blockstun&&!match.incapacitated(me);
+        if(ready&&now>=this.nextDecision) {
+          this.nextDecision=now+.17;
+          if(!me.y&&facing<0&&ball.y<43&&Math.abs(ballGap)>140&&
+            gap>100&&me.energy>=22&&now>=me.abilityAt&&this.random()<.42) {
+            held.add('down');
+            pressed.add('skill');
+          } else if(linedUp&&ball.y-me.y>72&&!me.y) {
+            pressed.add('up');
+          } else if((linedUp&&Math.abs(ball.y-me.y)<73)||gap<74) {
+            held.add(linedUp?'left':forward);
+            pressed.add('attack');
+          }
+        }
+        const position=ball.x+48;
+        if(!pressed.size&&!linedUp&&Math.abs(position-me.x)>15) held.add(position<me.x?'left':'right');
+        return input;
+      }
       if(!pressed.size&&now>=this.nextDecision) {
         const rate=this.random(), range=ranges[me.id]||80;
         this.nextDecision=now+(this.normal?.15+this.random()*.21:.27+this.random()*.32);

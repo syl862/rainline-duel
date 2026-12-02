@@ -84,6 +84,30 @@ function browserFixture() {
   };
 }
 
+test("Last Train opens with fixed fighters, advances after a goal and ends at two", () => {
+  const app = browserFixture();
+  app.click("train-mode");
+  assert.equal(app.ids.get("train-tip").hidden, false);
+  app.click("start-match");
+  app.tick(25, 2);
+  assert.equal(app.match.players[0].id, "pulse");
+  assert.equal(app.match.players[1].id, "shear");
+  assert.equal(app.ids.get("time-remaining").textContent, "0 – 0");
+  for (let score = 1; score <= 2; score++) {
+    Object.assign(app.match.relic, { x: 1031, y: 32, vx: 400 });
+    app.tick(25, 2);
+    assert.equal(app.match.wins[0], score);
+    if (score === 1) {
+      app.action("重新开球");
+      assert.equal(app.match.relic.x, 550);
+    }
+  }
+  assert.equal(app.match.phase, "match");
+  app.action("再战");
+  app.tick();
+  assert.equal(app.match.wins[0], 0);
+});
+
 test("the title challenge starts a selected fighter against the fixed CPU opponent", () => {
   const app = browserFixture();
   app.click("puddle-mode");

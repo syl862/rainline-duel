@@ -139,8 +139,9 @@
   const puddleSlash = { ...moves.wave, id: "puddleSlash", damage: 9, stun: .19, counterBonus: 0 };
 
   class Match {
-    constructor(ids, { puddleChallenge = false } = {}) {
+    constructor(ids, { puddleChallenge = false, lastTrain = false } = {}) {
       this.puddleChallenge = puddleChallenge;
+      this.lastTrain = lastTrain;
       this.ids = ids.slice(0, 2).map((id) => Object.hasOwn(fighters, id) ? id : "prism");
       this.round = 1;
       this.wins = [0, 0];
@@ -164,6 +165,7 @@
       this.cutIn = null;
       this.clutch = null;
       this.puddle = this.puddleChallenge ? { x: puddleX, state: "waiting" } : null;
+      this.relic = this.lastTrain ? { x: config.width / 2, y: 32, vx: 0, vy: 0 } : null;
     }
 
     nextRound() {
@@ -245,6 +247,8 @@
       }
       for (const flash of flashes) if (flash) this.applyBlackFlash(flash);
       for (const p of this.players) this.setPose(p, controls[p.index]);
+      if (this.relic) this.advanceRelic();
+      if (this.phase !== "fight") return;
       this.finishCheck();
     }
 
@@ -347,7 +351,7 @@
       }
     }
     incapacitated(p) {
-      return p.clutched || p.knockdown || p.rise || p.landDown || p.stun || p.status.exhausted || p.emptyPending && !p.action;
+      return p.hp <= epsilon || p.clutched || p.knockdown || p.rise || p.landDown || p.stun || p.status.exhausted || p.emptyPending && !p.action;
     }
 
     control(p, opponent, input, flashing) {
@@ -502,7 +506,7 @@
         }
         if (id) {
           consume("attack");
-          this.startAction(p, id);
+          this.startAction(p, id, this.lastTrain && attack.dir ? attack.dir : p.facing);
           return;
         }
       }
@@ -715,6 +719,11 @@
           a.summonHit = true;
         }
       }
+      if (this.relic && a.phase === "active" && a.damage && !a.super && !a.grab && !a.line &&
+        !a.projectile && !a.relicHit && this.inRange(p.x, p.y, a.facing, a, this.relic)) {
+        a.relicHit = true;
+        this.strikeRelic(p, a.facing, 610, a.slam ? 55 : 235);
+      }
       if (a.age >= (a.landed ? a.landed + a.recovery : a.startup + a.active + a.recovery) - epsilon) p.action = null;
     }
 
@@ -920,6 +929,9 @@
           this.effects = this.effects.filter(effect => effect !== entry.warning);
           this.effect(line.horizontal ? "horizontal-hit" : "diagonal-hit", entry.source, line.x, line.y, line.horizontal ? .12 : .24, line);
           if (entry.move.id === "wave" && this.puddle?.state === "waiting") this.puddle.state = "charged";
+          if (entry.move.id === "wave" && this.relic && Math.abs(this.relic.y - line.y) <= line.width + 10) {
+            this.strikeRelic(entry.source, entry.facing, 815, 75);
+          }
           if (this.lineHits(line, target)) impacts.push({ ...entry, target });
           const summon = target.status.summon;
           if (summon?.action?.phase === "startup" && this.lineHits(line, summon)) {
@@ -1308,6 +1320,28 @@
     }
 
     finishCheck() {
+      if (this.lastTrain) {
+        for (const p of this.players) {
+          if (p.hp > epsilon) continue;
+          if (p.respawnAt === undefined) {
+            p.respawnAt = this.now + 1.35;
+            p.action = null;
+            p.clutched = false;
+            if (this.clutch?.source === p || this.clutch?.target === p) {
+              this.clutch.source.clutched = this.clutch.target.clutched = false;
+              this.clutch = null;
+            }
+            this.pending = this.pending.filter(entry => entry.source !== p);
+            this.emit("ko", p, { target: p.index });
+          }
+          if (this.now < p.respawnAt) continue;
+          const replacement = player(p.id, p.index);
+          replacement.x = p.index ? config.maxX - 98 : config.minX + 98;
+          replacement.wakeProtection = .45;
+          this.players[p.index] = replacement;
+        }
+        return;
+      }
       const [p1, p2] = this.players;
       if (p1.hp <= epsilon && p2.hp <= epsilon) return this.finishRound(null, "double-ko");
       if (p1.hp <= epsilon || p2.hp <= epsilon) return this.finishRound(p1.hp <= epsilon ? 1 : 0, "ko");
@@ -1315,6 +1349,46 @@
       const difference = p1.hp * p2.maxHP - p2.hp * p1.maxHP;
       if (Math.abs(difference) <= epsilon) return this.finishRound(null, "timeout-tie");
       this.finishRound(difference > 0 ? 0 : 1, "timeout");
+    }
+
+    strikeRelic(source, facing, speed, lift) {
+      const ball = this.relic;
+      ball.vx = facing * speed;
+      ball.vy = lift;
+      ball.striker = source.index;
+      this.effect("hit", source, ball.x, ball.y, .16, { facing });
+    }
+
+    advanceRelic() {
+      const ball = this.relic, dt = config.step;
+      const left = config.minX + 20, right = config.maxX - 20;
+      const previous = ball.x;
+      ball.vy -= 780 * dt;
+      ball.y += ball.vy * dt;
+      if (ball.y <= 29) {
+        ball.y = 29;
+        ball.vy = ball.vy < -65 ? -ball.vy * .38 : 0;
+        ball.vx *= .993;
+      }
+      ball.x += ball.vx * dt;
+      for (const p of this.players) {
+        const distance = p.x - previous;
+        if (p.hp <= epsilon || p.knockdown || p.landDown || p.index === ball.striker ||
+          Math.abs(ball.vx) < 150 || distance * ball.vx <= 0 ||
+          Math.abs(distance) > 22 + Math.abs(ball.x - previous) ||
+          ball.y < p.y + 10 || ball.y > p.y + (p.crouching ? 52 : 83)) continue;
+        ball.vx *= -.44;
+        ball.vy = 155;
+        ball.striker = p.index;
+        break;
+      }
+      if (ball.x > left && ball.x < right) return;
+      if (ball.y <= 112) {
+        this.finishRound(ball.x <= left ? 1 : 0, "goal");
+      } else {
+        ball.x = clamp(ball.x, left + 1, right - 1);
+        ball.vx *= -.72;
+      }
     }
 
     finishRound(winner, reason) {

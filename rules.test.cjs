@@ -49,6 +49,37 @@ function chargedPuddle() {
   return match;
 }
 
+test("Last Train allows aiming a punch away from the rival and body deflections cause no damage", () => {
+  const match = new Match(["pulse", "shear"], { lastTrain: true });
+  const [player, rival] = match.players;
+  player.x = 610;
+  rival.x = 860;
+  step(match, "attack", "left");
+  advance(match, 18);
+  assert.ok(match.relic.vx < 0);
+  Object.assign(match.relic, { x: rival.x - 23, y: 32, vx: 550, vy: 0, striker: 0 });
+  step(match);
+  assert.ok(match.relic.vx < 0);
+  assert.equal(rival.hp, rival.maxHP);
+});
+
+test("Last Train wave intercepts low balls, high balls pass, and KOs respawn without scoring", () => {
+  for (const y of [32, 170]) {
+    const match = new Match(["pulse", "shear"], { lastTrain: true });
+    step(match, "", "", "skill", "down");
+    advance(match, 50);
+    Object.assign(match.relic, { y, vy: 0 });
+    advance(match, 8);
+    assert.equal(match.relic.vx < 0, y === 32);
+    Object.assign(match.relic, { x: 550, y: 32, vx: 0, vy: 0 });
+    match.players[0].hp = 0;
+    advance(match, 200);
+    assert.equal(match.phase, "fight");
+    assert.equal(match.players[0].hp, match.players[0].maxHP);
+    assert.deepEqual(match.wins, [0, 0]);
+  }
+});
+
 test("the challenge CPU opens with a telegraphed wave and charges the puddle", () => {
   const match = new Match(["pulse", "shear"], { puddleChallenge: true });
   const cpu = new globalThis.CPU();
