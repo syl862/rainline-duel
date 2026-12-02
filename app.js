@@ -119,7 +119,7 @@
       guide.append(row);
     }
     const tips = document.createElement("p");
-    tips.textContent = "后＋技能 对空　空中下＋普攻 砸地　里香追敌，乙骨出招时自动协同，大招键＋技能键指挥里香压制";
+    tips.textContent = "后＋技能 对空　空中下＋普攻 砸地　下＋技能 五条苍／乙骨紫球／宿傩横斩　里香追敌，乙骨出招时自动协同，大招键＋技能键指挥里香压制";
     guide.append(tips);
   }
 

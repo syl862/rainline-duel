@@ -95,8 +95,8 @@ test("entry runs local mirror play, both key layouts, pause, round win, rematch 
   app.choose("two", "pulse");
   app.click("start-match");
   app.tick();
-  assert.equal(app.ids.get("hp-text-0").textContent, "210 / 210");
-  assert.equal(app.ids.get("hp-text-1").textContent, "210 / 210");
+  assert.equal(app.ids.get("hp-text-0").textContent, "230 / 230");
+  assert.equal(app.ids.get("hp-text-1").textContent, "230 / 230");
   app.key("KeyD", true);
   app.key("ArrowLeft", true);
   app.tick(50, 12);
@@ -139,7 +139,7 @@ test("entry runs local mirror play, both key layouts, pause, round win, rematch 
   app.action("下一回合");
   app.tick();
   assert.equal(app.match.round, 2);
-  assert.equal(app.ids.get("hp-text-1").textContent, "210 / 210");
+  assert.equal(app.ids.get("hp-text-1").textContent, "230 / 230");
   winRound();
   assert.equal(app.match.phase, "match");
   app.action("再战");
@@ -165,7 +165,7 @@ test("entry starts each CPU difficulty against the selected fighter", () => {
     app.tick(50, 135);
     assert.equal(app.match.players[1].id, "edge");
     assert.equal(app.ids.get("side-1").textContent, "CPU");
-    assert(app.match.players[0].hp < 210);
+    assert(app.match.players[0].hp < 230);
   }
 });
 

@@ -3,11 +3,11 @@
 
   // Seconds, arena units, and points. These values are the V1 balance defaults.
   const config = Object.freeze({
-    step: 1 / 120, roundTime: 60, roundsToWin: 2, minX: 48, maxX: 1052,
+    step: 1 / 120, roundTime: 75, roundsToWin: 2, minX: 48, maxX: 1052,
     floor: 430, width: 1100, height: 530, maxEnergy: 100, maxMeter: 100,
     rechargeDelay: 0.6, rechargeRate: 20, lowEnergy: 25, exhaustTime: 0.9,
     throwGrace: 0.16, throwTech: .13, inputBuffer: 0.14, actionBuffer: 0.24, superBuffer: 0.34, chord: 0.08, gravity: 1550,
-    wakeGrace: 0.10, bodyGap: 39, dashCrossTime: 0.10,
+    wakeGrace: 0.10, comboWakeGrace: .18, comboLimit: 2.2, bodyGap: 39, dashCrossTime: 0.10,
     startingMeter: 20, meterOnHit: 185, meterOnDamage: 90,
     flashOpen: 0.09, flashClose: 0.16, comboScales: [1, 0.84, 0.72, 0.62, 0.54, 0.47, 0.42],
     prismShieldCost: 18, prismShieldInterval: 2.5, prismBurstDelay: 0.45,
@@ -17,10 +17,10 @@
   });
 
   const fighters = Object.freeze({
-    prism: { name: "五条悟", role: "中距离控制 · 瞬移浮空", color: "#73eaf2", hp: 190, speed: 232 },
-    shear: { name: "两面宿傩", role: "中远距离压制 · 斩线封位", color: "#ff707f", hp: 200, speed: 220 },
-    edge: { name: "乙骨忧太", role: "剑尖牵制 · 里香夹击", color: "#8ba8ff", hp: 195, speed: 230 },
-    pulse: { name: "虎杖悠仁", role: "贴身快攻 · 节奏黑闪", color: "#ff986c", hp: 210, speed: 264 },
+    prism: { name: "五条悟", role: "中距离控制 · 瞬移浮空", color: "#73eaf2", hp: 210, speed: 232 },
+    shear: { name: "两面宿傩", role: "中远距离压制 · 斩线封位", color: "#ff707f", hp: 220, speed: 220 },
+    edge: { name: "乙骨忧太", role: "剑尖牵制 · 里香夹击", color: "#8ba8ff", hp: 215, speed: 230 },
+    pulse: { name: "虎杖悠仁", role: "贴身快攻 · 节奏黑闪", color: "#ff986c", hp: 230, speed: 264 },
   });
   const superCutIns = Object.freeze({ prismSuper: .65, shearSuper: .75, edgeSuper: .55, pulseSuper: .45 });
 
@@ -38,6 +38,7 @@
     prismDash: move("瞬移", 0.05, 0.055, 0.125, 0, 0, { dash: "blink", distance: 150, cost: 16, dashCooldown: 0.55, invuln: [0.028, 0.118] }),
     pull: move("苍·牵引", 0.11, 0.10, 0.21, 8, 239, { cost: 18, cooldown: 0.8, pull: true, stun: 0.43, maxY: 124, push: 0 }),
     dive: move("苍·下砸", 0.075, 0.34, 0.21, 9, 94, { cost: 18, cooldown: 0.8, dive: true, level: "overhead", down: 0.46, stun: 0.47 }),
+    blueOrb: move("苍·弹", .15, .03, .27, 10, 0, { cost: 18, cooldown: .9, projectile: "blueOrb", pullShort: 46, push: 0 }),
     prismSuper: move("虚式「茈」", 0.65, 0.04, 0.33, 26, 0, { super: true, projectile: "beam" }),
 
     shear1: move("平掌", 0.078, 0.085, 0.15, 9, 84, { push: 7 }),
@@ -50,7 +51,7 @@
     shearLow: move("扫弦", 0.112, 0.095, 0.22, 10, 87, { level: "low", maxY: 25, push: 17 }),
     shearAir: move("压弦", 0.09, 0.13, 0.19, 10, 92, { level: "overhead" }),
     shearDash: move("掠步", 0.025, 0.15, 0.13, 0, 0, { dash: "step", stride: 660, cost: 10, dashCooldown: 0.5 }),
-    wave: move("横斩", 0.13, 0.025, 0.23, 12, 0, { cost: 14, cooldown: 0.63, projectile: "wave" }),
+    wave: move("横斩", .45, .025, .40, 14, 0, { cost: 22, cooldown: 1.18, line: "horizontal" }),
     diagonal: move("延迟斜斩", 0.13, 0.025, 0.25, 15, 0, { cost: 19, cooldown: 0.66, line: true, stun: 0.34 }),
     shearSuper: move("伏魔御厨子", 0.75, 0.04, 0.23, 0, 0, { super: true, status: "field", duration: 8 }),
 
@@ -65,6 +66,7 @@
     drawBack: move("撤步出鞘", 0.17, 0.10, 0.28, 15, 153, { cost: 18, stride: -245, push: 35 }),
     enhance: move("咒力强化", 0.18, 0.04, 0.19, 0, 0, { cost: 16, cooldown: 0.8, status: "upgrade", duration: 5 }),
     echo: move("咒力回响", 0.09, 0.09, 0.18, 10, 161, { cost: 12, cooldown: 0.44, echo: true, stun: 0.36, push: 0, maxY: 32 }),
+    violetOrb: move("紫色咒力球", .105, .03, .24, 13, 0, { cost: 16, cooldown: .85, projectile: "violetOrb" }),
     edgeSuper: move("召唤里香", 0.44, 0.04, 0.24, 0, 0, { super: true, status: "summon", duration: 8 }),
     summonSwipe: move("里香挥击", 0.23, 0.13, 0.18, 13, 184, { stun: 0.37, maxY: 146, super: true }),
     summonGrab: move("里香抓取", 0.31, 0.075, 0.19, 5, 101, { stun: 0.50, maxY: 8, grab: true, super: true }),
@@ -93,6 +95,12 @@
       { antiAir: true, maxY: 156, launch: 390, stun: .47, push: 29 });
     moves[id + "Slam"] = move(slam, .08, .30, .27, 11, id === "edge" ? 108 : 86,
       { slam: true, level: "overhead", down: .49, stun: .49, push: 11, maxY: 94 });
+  }
+
+  for (const [id, attack] of Object.entries(moves)) {
+    if (/^(prism|shear|edge|pulse)([1-5]|Front|Air|Low|Branch)$/.test(id)) {
+      attack.range = Math.round(attack.range * (id.endsWith("Front") ? 1.10 : 1.15));
+    }
   }
 
   const epsilon = 1e-8;
@@ -329,7 +337,8 @@
       if (this.incapacitated(p)) return;
       if (p.wakeReady) {
         p.wakeReady = false;
-        p.wakeProtection = config.wakeGrace;
+        p.wakeProtection = p.comboFall ? config.comboWakeGrace : config.wakeGrace;
+        p.comboFall = false;
       }
       if (p.wake.size) {
         for (const key of ["up", "dash"]) {
@@ -389,10 +398,11 @@
           p.id === "edge" && cancel(["edge1", "edge2", "edgeFront"]);
         if (canSkill) {
           let id;
-          if (p.id === "prism") id = air ? "dive" : "pull";
+          if (p.id === "prism") id = air ? "dive" : skill.down ? "blueOrb" : "pull";
           if (!air && p.id === "shear") id = skill.down ? "wave" : "diagonal";
           if (!air && p.id === "edge") {
-            if (!s.upgrade) id = "enhance";
+            if (skill.down) id = "violetOrb";
+            else if (!s.upgrade) id = "enhance";
             else if (this.now >= p.echoAt - epsilon && opponent.status.mark && opponent.markOwner === p.index &&
               Math.abs(opponent.x - p.x) >= config.drawBonus.minimumEchoRange &&
               Math.abs(opponent.x - p.x) <= moves.echo.range &&
@@ -763,6 +773,13 @@
       const powered = p.status.field > 0;
       const t = config.diagonal;
       const angle = (powered ? t.poweredAngle : t.angle) * Math.PI / 180;
+      if (a.line === "horizontal") {
+        const line = { x: 0, y: 27, x2: config.width, y2: 27, width: 10, facing: a.facing, horizontal: true };
+        const warning = this.effect("horizontal-warning", p, line.x, line.y, a.startup, line);
+        this.pending.push({ type: "line", due: this.now + a.startup, source: p, move: a,
+          line, warning, field: powered, facing: a.facing });
+        return;
+      }
       const y2 = t.height;
       const slope = a.facing * Math.tan(angle);
       const centerHeight = target.y + (target.crouching ? 31 : 53);
@@ -778,12 +795,13 @@
 
     spawnProjectile(p, a) {
       const beam = a.projectile === "beam";
-      const powered = !beam && p.status.field > 0;
+      const blue = a.projectile === "blueOrb";
+      const violet = a.projectile === "violetOrb";
       const projectile = {
-        type: a.projectile, x: p.x + 30 * a.facing, y: beam ? 60 : 24, radius: beam ? 63 : 18,
-        life: beam ? 1.2 : 1.9, facing: a.facing, owner: p.index,
-        speed: beam ? 1430 : powered ? 865 : 590,
-        move: { ...a, damage: powered ? 11 : a.damage, level: "mid" }, field: powered,
+        type: a.projectile, x: p.x + 30 * a.facing, y: beam ? 60 : 29, radius: beam ? 63 : blue ? 11 : 14,
+        life: beam ? 1.2 : blue ? 1.55 : .68, facing: a.facing, owner: p.index,
+        speed: beam ? 1430 : blue ? 365 : violet ? 605 : 590,
+        move: { ...a, level: "mid" }, field: false,
       };
       this.projectiles.push(projectile);
       this.emit("projectile", p, { move: a.id, x: projectile.x, y: projectile.y });
@@ -815,12 +833,16 @@
 
     updatePending(impacts) {
       this.pending = this.pending.filter(entry => {
+        if (entry.line?.horizontal && entry.source.action !== entry.move) {
+          this.effects = this.effects.filter(effect => effect !== entry.warning);
+          return false;
+        }
         if (entry.due > this.now + epsilon) return true;
         const target = this.players[1 - entry.source.index];
         if (entry.type === "line") {
           const line = entry.line;
           this.effects = this.effects.filter(effect => effect !== entry.warning);
-          this.effect("diagonal-hit", entry.source, line.x, line.y, .24, line);
+          this.effect(line.horizontal ? "horizontal-hit" : "diagonal-hit", entry.source, line.x, line.y, .24, line);
           if (this.lineHits(line, target)) impacts.push({ ...entry, target });
           const summon = target.status.summon;
           if (summon?.action?.phase === "startup" && this.lineHits(line, summon)) {
@@ -834,6 +856,7 @@
     }
 
     lineHits(line, target) {
+      if (line.horizontal) return target.y + 6 <= line.y + line.width;
       const low = target.y + 6;
       if (low > line.y2) return false;
       const high = Math.min(line.y2, target.y + (target.crouching ? 60 : 105));
@@ -903,7 +926,7 @@
       impact.fieldEligible = impact.field && impact.source.status.field > 0;
       impact.sourceMeterLocked = !!this.activeSuper(impact.source);
       impact.targetMeterLocked = !!this.activeSuper(p);
-      if (!p.hp || !unavoidable && (this.invulnerable(p) || m.grab && !canThrow)) {
+      if (!p.hp || p.comboFall || !unavoidable && (this.invulnerable(p) || m.grab && !canThrow)) {
         impact.result = "miss";
       } else if (!unavoidable && !m.grab && p.guarding &&
         (m.level === "mid" || m.level === "low" && p.crouching || m.level === "overhead" && !p.crouching)) {
@@ -918,7 +941,7 @@
 
     applyImpact(impact) {
       const { source, target, move: m, action, facing, result } = impact;
-      if (result === "miss") return;
+      if (result === "miss" || target.comboFall) return;
       const x = target.x, y = target.y + 50;
       if (result === "block") {
         target.blockstun = Math.max(target.blockstun, m.super ? .23 : .15);
@@ -952,7 +975,12 @@
 
       const scale = m.unscaled ? 1 : getScale(target.combo);
       this.damage(source, target, m, m.damage * scale, impact.sourceMeterLocked, impact.targetMeterLocked);
+      if (!target.combo) target.comboStartedAt = this.now;
       target.combo++;
+      if (this.endLongCombo(source, target, facing)) {
+        this.emit("hit", source, { target: target.index, move: m.id, damage: target.lastDamage, x, y, combo: target.combo });
+        return;
+      }
       const status = target.status;
       const armor = status.armor && !m.grab && !m.super && !m.breakArmor;
       if (!armor) {
@@ -1002,6 +1030,11 @@
           !source.y && !m.super) {
           target.prismFinish = false;
           this.floorTarget(target, .50);
+        }
+        if (m.pullShort) {
+          const gap = source.x - target.x;
+          target.x += Math.sign(gap) * Math.min(m.pullShort, Math.max(0, Math.abs(gap) - 52));
+          target.vx = 0;
         }
         if (m.pull && !target.pulled) {
           target.pulled = true;
@@ -1086,6 +1119,22 @@
       if (!targetMeterLocked) target.meter = Math.min(config.maxMeter, target.meter + loss / target.maxHP * config.meterOnDamage);
     }
 
+    endLongCombo(source, target, facing) {
+      if (!target.combo || this.now - target.comboStartedAt < config.comboLimit - epsilon) return false;
+      target.comboFall = true;
+      target.stun = .13;
+      target.blockstun = 0;
+      target.action = null;
+      target.grabbed = false;
+      target.landBounce = false;
+      this.floorTarget(target, .43);
+      this.push(source, target, facing, 72);
+      this.effect("combo-fall", source, target.x, target.y + 8, .30, { facing });
+      this.emit("combo-fall", source, { target: target.index });
+      this.hitstop = Math.max(this.hitstop, .055);
+      return true;
+    }
+
     floorTarget(target, duration) {
       target.status.field = 0;
       if (target.y) {
@@ -1128,6 +1177,7 @@
     }
 
     applyBlackFlash({ source, target, window }) {
+      if (target.comboFall) return;
       source.status.blackFlashResult = "黑闪";
       source.flashResultUntil = this.now + .75;
       target.flashes++;
@@ -1138,6 +1188,7 @@
         target.stun += .10;
       }
       this.damage(source, target, m, (window.bounce ? 15 : m.damage * .30) * getScale(target.combo));
+      this.endLongCombo(source, target, target.x >= source.x ? 1 : -1);
       this.effect("black-flash", source, window.x, window.y, .37);
       this.emit("black-flash", source, { target: target.index, move: m.id, damage: target.lastDamage, x: window.x, y: window.y });
       this.hitstop = Math.max(this.hitstop, .065);

@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const ranges={prism:82,shear:89,edge:117,pulse:77};
+  const ranges={prism:94,shear:101,edge:134,pulse:89};
 
   class CPU {
     constructor(difficulty='normal') {
@@ -113,8 +113,10 @@
           pressed.add('attack');
         } else if(me.id==='shear'&&gap>125&&me.energy>=20&&rate<.53) {
           pressed.add('skill'); this.crouch=rate<.28; this.direction=null;
-        } else if(me.id==='prism'&&gap>range&&gap<365&&me.energy>=18&&rate<.40) {
-          pressed.add('skill'); this.direction=null;
+        } else if(me.id==='prism'&&gap>range&&gap<550&&me.energy>=18&&rate<.40) {
+          pressed.add('skill'); this.direction=null; this.crouch=gap>220||rate<.16;
+        } else if(me.id==='edge'&&gap>range+20&&gap<411&&me.energy>=16&&rate<.31) {
+          pressed.add('skill'); this.direction=null; this.crouch=true;
         } else if(gap>range+40&&me.energy>=16&&rate<.22) {
           pressed.add('dash');
         } else if(gap<range+25) {

@@ -10,6 +10,7 @@
   // Poses are hip, shoulder, lead wrist, rear wrist, lead foot, rear foot.
   const punches = {
     pulse1:'jab', pulse2:'cross', pulse3:'upper', pulseFront:'lunge', delayedPunch:'cross', groundPunch:'slam',
+    blueOrb:'palm', violetOrb:'cast',
     pulseLow:'kick', pulseAir:'slam',
     prism1:'palm', prism2:'elbow', prism3:'blast', prismFront:'stepPalm', prismLow:'kick', prismAir:'fallingPalm',
     prismSuper:'cast', pull:'pull', dive:'slam',
@@ -265,7 +266,7 @@
     pulse:{ column:3, rest:[[41,121],[53,94],[76,101],[48,101],[89,171],[11,171],
       [63,111],[33,105],[75,134],[21,138]], rows:[0,0,0,0,48,56,60,124,60,62,54,98,195,195] }
   };
-  const unit=.86, cell=13, floor=172, height=173, width=104;
+  const unit=.99, cell=13, floor=172, height=173, width=104;
   const bones=[[0,1],[1,6],[6,2],[1,7],[7,3],[0,8],[8,4],[0,9],[9,5]];
   const joints=[[1,2],[1,3],[0,4],[0,5]];
   const delta=(a,b)=>[a[0]-b[0],a[1]-b[1]];

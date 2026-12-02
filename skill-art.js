@@ -116,6 +116,12 @@
       }
       for(let i=0;i<3;i++)lightning(c,-r*(2.4-i*.4),(i-1)*22,r*.62,(i-1)*8,
         Math.floor(t*26)+i*85,10,'#eee0ffb8',1.4);
+    }else if(q.type==='blueOrb'||q.type==='violetOrb'){
+      const blue=q.type==='blueOrb', color=blue?'#45d8ff':'#b179ff';
+      glow(c,x,y,r*2.4,color+'a6','#f4e8ff');
+      ring(c,x,y,r,r,blue?'#8cefff':'#e2bcff',1.8);
+      ring(c,x,y,r*1.41,r*.82,color+'af',1.2,t*11,t*11+Math.PI*1.3);
+      path(c,[[x-f*r*3.8,y+2],[x-f*r*1.8,y],[x-f*r*.6,y]],color,2.1);
     }else{
       const width=r*(q.field?4.0:3.1);
       glow(c,x,y,r*2.05,q.field?'#fe253a86':'#f63f4c63');
@@ -148,6 +154,22 @@
     const [primary,core]=colors[style]||['#b4a7ff','#f6eaff'];
     c.save();c.lineCap='round';c.lineJoin='round';c.globalAlpha=Math.pow(life,.73);
     switch(e.type){
+      case 'horizontal-warning':
+        c.globalAlpha=.57+.28*progress;
+        path(c,[[x,y],[x2,y]],'#ed2d484e',e.width*2);
+        c.setLineDash([12,9]);
+        c.lineDashOffset=-t*30;
+        path(c,[[x,y],[x2,y]],'#ff9aa9',2);
+        break;
+      case 'horizontal-hit':
+        path(c,[[x,y],[x2,y]],'#fc2c605b',e.width*2);
+        path(c,[[x,y],[x2,y]],'#ff4772',7*(1-progress)+1.5);
+        path(c,[[x,y-1],[x2,y-1]],'#fff0e6',2);
+        break;
+      case 'combo-fall':
+        ring(c,x,y,14+62*progress,5+14*progress,'#c8ecff',2.6);
+        sparks(c,x,y,progress,'#bddcff',14,65,seed);
+        break;
       case 'diagonal':
         c.globalAlpha=.69+.31*progress;
         path(c,[[x,y],[x2,y2]],'#ff385548',2*e.width);
@@ -192,6 +214,12 @@
       case 'strike': {
         const sword=e.fighter==='edge', cut=e.fighter==='shear'&&['shear3','shear4','shear5'].includes(move);
         const range=Math.abs(x2-x);
+        if(range&&progress<.72){
+          const low=move?.endsWith('Low'), high=move?.endsWith('AntiAir');
+          const endY=y+(low?19:high?-29:0);
+          path(c,[[x+f*range*.44,endY+4],[x2,endY]],primary+'a3',1.25);
+          path(c,[[x2-f*6,endY+4],[x2,endY],[x2-f*6,endY-4]],core+'c7',1.1);
+        }
         if(move?.endsWith('Throw')){
           ring(c,x+range*.5*f,y-8,13+9*progress,19+8*progress,'#ffcd9e',2,-1.3,1.25,f<0?Math.PI:0);
         }else if(move?.endsWith('AntiAir')){

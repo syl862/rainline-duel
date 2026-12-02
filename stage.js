@@ -245,7 +245,7 @@
     c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0); background(c,t);
     const players=match?.players||selection.map((id,i)=>({id,x:i===0?380:720,y:0,facing:i===0?1:-1,pose:'idle'}));
     const fightTime=match?.now??t;
-    for(const e of match?.effects||[]) if(e.type==='diagonal') SkillArt.effect(c,e,FLOOR,fightTime);
+    for(const e of match?.effects||[]) if(e.type==='diagonal'||e.type==='horizontal-warning') SkillArt.effect(c,e,FLOOR,fightTime);
     players.forEach((p,i)=>{
       const prev=interpolation?.previous[i], drawBetween=prev?.player===p && Math.abs(prev.x-p.x)<24;
       const remainder=drawBetween?1-interpolation.fraction:0;
@@ -270,7 +270,7 @@
       SkillArt.ready(c,p,y,fightTime);
       if(match) {
         c.font='700 11px system-ui'; c.textAlign='center'; c.fillStyle=tint;
-        const nameHeight=p.pose==='down'||p.pose==='ko'?40:p.crouching||p.pose==='crouch'?80:123;
+        const nameHeight=p.pose==='down'||p.pose==='ko'?49:p.crouching||p.pose==='crouch'?96:{prism:169,shear:163,edge:139,pulse:125}[p.id];
         c.fillText(i===0?'1P':opponentLabel,x,y-nameHeight);
       }
       const black=p.status?.blackFlash;
@@ -284,6 +284,7 @@
     });
     for(const q of match?.projectiles||[])SkillArt.projectile(c,q,FLOOR,fightTime);
     for(const e of match?.effects||[]) {
+      if(e.type==='horizontal-warning') continue;
       if(e.type==='diagonal') {
         SkillArt.diagonalMarker(c,e,FLOOR);
         continue;

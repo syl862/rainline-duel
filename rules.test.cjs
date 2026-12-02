@@ -122,14 +122,13 @@ test("a strike timed on the first actionable wake frame misses, and wake attack 
 
 test("timeout percentage ties replay a round; first to two wins completes the match", () => {
   const m = new Match(["prism", "pulse"]);
-  m.players[0].hp = 95;
-  m.players[1].hp = 105;
-  advance(m, 7200);
+  m.players.forEach(p => { p.hp = p.maxHP / 2; });
+  advance(m, Math.round(config.roundTime / config.step));
   assert.equal(m.reason, "timeout-tie");
   assert.deepEqual(m.wins, [0, 0]);
   assert(m.nextRound());
   assert.equal(m.round, 1);
-  assert.equal(m.players[0].hp, 190);
+  assert.equal(m.players[0].hp, fighters.prism.hp);
   for (let i = 0; i < 2; i++) {
     m.players[1].hp = 0;
     step(m);
@@ -217,7 +216,7 @@ test("standing guard loses to a sweep; crouching guard blocks", () => {
   const guard = pair("pulse", "edge");
   step(guard, "attack", "down", "", "guard down");
   assert(advance(guard, 30, "", "guard down").some(event => event.type === "block"));
-  assert.equal(guard.players[1].hp, 195);
+  assert.equal(guard.players[1].hp, guard.players[1].maxHP);
 });
 
 test("Prism can launch, cross up, dive into one bounce, and ground the opponent", () => {
@@ -306,15 +305,17 @@ test("Shear's diagonal warns from U start and resolves on its fixed axis after 3
 });
 
 test("Shear wave can be guarded or jumped, and its advanced string adds an aerial follow-up", () => {
-  const block = pair("shear", "pulse", 330, 505);
+  const block = pair("shear", "pulse", config.minX, config.maxX);
   step(block, "skill", "down", "", "guard");
   assert(advance(block, 90, "", "guard").some(event => event.type === "block" && event.move === "wave"));
   const jump = pair("shear", "pulse", 330, 505);
   step(jump, "skill", "down");
+  const warning = jump.effects.find(effect => effect.type === "horizontal-warning");
+  assert.deepEqual([warning.x, warning.x2], [0, config.width]);
   advance(jump, 14);
   step(jump, "", "", "up");
   advance(jump, 80);
-  assert.equal(jump.players[1].hp, 210);
+  assert.equal(jump.players[1].hp, jump.players[1].maxHP);
   const branch = pair("shear", "edge", 450, 490);
   for (const [id, direction] of [["shear1", ""], ["shear2", ""], ["shearBranch", "right"], ["shear4", ""], ["shear5", ""]]) {
     step(branch, "attack", direction);
@@ -322,7 +323,7 @@ test("Shear wave can be guarded or jumped, and its advanced string adds an aeria
     advance(branch, 6);
   }
   until(branch, "hit", "shearFollowup");
-  const damage = 195 - branch.players[1].hp;
+  const damage = branch.players[1].maxHP - branch.players[1].hp;
   assert(damage >= 40 && damage <= 47);
 });
 
@@ -335,11 +336,12 @@ test("Shear field counts distinct damaging uses, rejects guards and resolves thr
   step(m, "skill", "down", "", "guard");
   assert(advance(m, 83, "", "guard").some(event => event.type === "block"));
   assert.equal(m.players[0].status.fieldHits, 0);
+  advance(m, 67);
   for (let i = 0; i < 3; i++) {
     step(m, "skill", "down");
     until(m, "hit", "wave");
     assert.equal(m.players[0].status.fieldHits, i + 1);
-    if (i < 2) advance(m, 80);
+    if (i < 2) advance(m, 91);
   }
   assert(m.players[0].status.fieldFinish > 0);
   assert.equal(advance(m, 92).filter(event => event.type === "hit" && event.move === "fieldFinish").length, 3);
@@ -422,7 +424,7 @@ test("Pulse armor takes damage from an ordinary hit without taking its stun", ()
   step(m, "", "down", "attack");
   until(m, "hit", "edge1");
   assert.equal(m.players[0].stun, 0);
-  assert(m.players[0].hp < 210);
+  assert(m.players[0].hp < m.players[0].maxHP);
 });
 
 test("each fighter exposes a neutral, advancing, low, aerial, and dash command", () => {
@@ -475,7 +477,7 @@ test("all four cinematic supers freeze the round and release exactly once before
   for (const [id, duration, status] of choices) {
     const m = pair(id, "shear", 490, 740);
     const [p, opponent] = m.players;
-    m.startAction(opponent, "wave", -1);
+    m.startAction(opponent, "violetOrb", -1);
     advance(m, 17);
     const incoming = m.projectiles[0];
     assert(incoming, id);
@@ -649,4 +651,45 @@ test("normal CPU can choose the new throw, anti-air and assist actions using the
   });
   assert(command.pressed.has("super") && command.pressed.has("skill"));
   assert(!command.held.has("down"));
+});
+
+test("crouch skills launch distinct projectiles, and Blue pulls without crossing the caster", () => {
+  for (const [id, move] of [["prism", "blueOrb"], ["edge", "violetOrb"]]) {
+    const match = pair(id, "pulse", 300, 490);
+    step(match, "skill", "down");
+    until(match, "projectile", move);
+    until(match, "hit", move);
+    const target = match.players[1];
+    assert(target.hp < target.maxHP);
+    assert.equal(target.x, move === "blueOrb" ? 444 : 502);
+    const guarded = pair(id, "pulse", 300, 490);
+    step(guarded, "skill", "down", "", "guard");
+    assert(advance(guarded, 160, "", "guard").some(e => e.type === "block" && e.move === move));
+    assert.equal(guarded.players[1].x, 519);
+  }
+});
+
+test("a long combo ends in protected knockdown even when another hit lands on the same step", () => {
+  const match = pair("pulse", "edge");
+  const [source, target] = match.players;
+  target.combo = 6;
+  target.comboStartedAt = 0;
+  target.stun = .4;
+  match.now = config.comboLimit;
+  const move = { ...moves.pulse1, id: "pulse1" };
+  const first = { source, target, move, facing: 1 };
+  const followup = { ...first };
+  match.prepareImpact(first);
+  match.prepareImpact(followup);
+  const hp = target.hp;
+  match.applyImpact(first);
+  const afterFirst = target.hp;
+  match.applyImpact(followup);
+  assert(afterFirst < hp);
+  assert.equal(target.hp, afterFirst);
+  assert(target.knockdown > 0 && match.invulnerable(target));
+  while (!target.wakeProtection) step(match);
+  assert.equal(target.wakeProtection, config.comboWakeGrace);
+  step(match, "", "", "attack");
+  assert.equal(target.wakeProtection, 0);
 });
