@@ -169,7 +169,7 @@ test("entry starts each CPU difficulty against the selected fighter", () => {
   }
 });
 
-test("single-player entry maps H, back+U, air down+J and Rika L to live actions", () => {
+test("single-player entry maps H, back+U, air down+J and Rika Space+U to live actions", () => {
   const app = browserFixture();
   app.click("cpu-mode");
   app.choose("one", "edge");
@@ -205,7 +205,8 @@ test("single-player entry maps H, back+U, air down+J and Rika L to live actions"
   player.y = player.vy = 0;
 
   app.match.activateStatus(player, { status: "summon", duration: 8 });
-  app.key("KeyL", true);
+  app.key("Space", true);
+  app.key("KeyU", true);
   app.tick(10, 2);
-  assert.equal(player.status.summon.action?.id, "summonSwipe");
+  assert.equal(player.status.summon.action?.id, "summonGrab");
 });

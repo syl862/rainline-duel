@@ -96,17 +96,12 @@
         this.crouch=false;
         if(me.meter>=100&&(!me.action)&&rate<.55) {
           pressed.add('super');
-        } else if(me.id==='edge'&&me.status.summon&&rate<.30) {
-          const partner=me.status.summon;
-          const reach=Math.abs(partner.x-opponent.x);
-          if(reach>184&&gap<145) {
-            this.direction=backward;
-            pressed.add('assist');
-          } else if(partner.charges&&!partner.action&&now>=partner.readyAt-.20&&reach<=184&&opponent.y<=146) {
-            this.crouch=reach<=101&&match.throwable(opponent)&&rate<.13;
-            this.direction=null;
-            pressed.add('assist');
-          }
+        } else if(me.status.summon?.charges && !me.status.summon.action &&
+          now>=me.status.summon.readyAt && Math.abs(me.status.summon.x-opponent.x)<100 &&
+          match.throwable(opponent) && rate<(this.normal?.25:.09)) {
+          this.direction=null;
+          pressed.add('super');
+          pressed.add('skill');
         } else if(!me.action&&!me.y&&opponent.y>18&&opponent.y<145&&gap<range+5&&rate<(this.normal?.63:.32)) {
           this.direction=backward;
           pressed.add('skill');

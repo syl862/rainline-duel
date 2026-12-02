@@ -293,6 +293,8 @@ test("Shear's diagonal warns from U start and resolves on its fixed axis after 3
     m.step(side === 0 ? [input("skill")] : [input(), input("skill")]);
     const warning = m.effects.find(effect => effect.type === "diagonal");
     const launched = m.now;
+    const target = m.players[1 - side];
+    assert(Math.abs(warning.x + (warning.x2-warning.x)*53/warning.y2-target.x) < 1e-8);
     assert.equal(Math.sign(warning.x - warning.x2), side === 0 ? 1 : -1);
     assert(!advance(m, 41).some(event => event.type === "hit"));
     const hit = until(m, "hit", "diagonal");
@@ -388,14 +390,17 @@ test("Edge summon startup can be intercepted; command grab beats guard and needs
     return m;
   }
   const interrupted = summoned();
-  step(interrupted, "attack", "super", "attack");
+  const attacker = interrupted.players[1];
+  interrupted.players[0].status.summon.x = attacker.x - 50;
+  interrupted.startSummonAction(interrupted.players[0], interrupted.players[0].status.summon, attacker, "summonSwipe");
+  step(interrupted, "", "", "attack");
   const events = advance(interrupted, 65);
   assert(events.some(event => event.type === "summon-interrupt"));
   assert(!events.some(event => event.type === "hit" && event.move === "summonSwipe"));
   assert.equal(interrupted.players[0].status.summon.charges, 2);
   const grab = summoned();
-  step(grab, "attack", "super down", "", "guard");
-  assert(advance(grab, 55, "", "guard").some(event => event.type === "hit" && event.move === "summonGrab"));
+  step(grab, "super skill", "", "", "guard");
+  assert(advance(grab, 49, "", "guard").some(event => event.type === "hit" && event.move === "summonGrab"));
   assert(grab.players[1].grabbed);
   step(grab, "attack");
   until(grab, "hit", "edge1");
@@ -571,57 +576,56 @@ test("a second slam in the same juggle knocks down instead of bouncing again", (
   assert(opponent.knockdown > 0 || opponent.landDown > 0);
 });
 
-test("single-key Rika attacks independently, queues exactly one command and checks range again", () => {
-  const match = pair("edge", "pulse");
-  const [edge, opponent] = match.players;
-  edge.meter = 100;
-  step(match, "super");
-  until(match, "super-release", "edgeSuper");
-  advance(match, 40);
-  const summon = edge.status.summon;
-  assert(summon);
-  match.startAction(edge, "edge3");
-  until(match, "hit", "edge3");
-  step(match, "assist");
+test("Rika follows the opponent, waits for an attack and swipes automatically", () => {
+  const match = pair("edge", "pulse", 390, 700);
+  const [owner, opponent] = match.players;
+  match.activateStatus(owner, { status: "summon", duration: 8 });
+  const ally = owner.status.summon;
+  advance(match, 84);
+  assert(Math.abs(ally.x-(opponent.x-config.summonSpacing))<1);
+  assert.equal(ally.charges, 3);
+  opponent.x = 485;
+  advance(match, 65);
+  assert(Math.abs(ally.x-(opponent.x-config.summonSpacing))<1);
+  match.startAction(owner, "edge3");
   until(match, "action", "summonSwipe");
-  assert.equal(edge.action?.id, "edge3");
   until(match, "hit", "summonSwipe");
-  assert(opponent.y > 0);
-  assert.equal(summon.charges, 2);
-
-  while (match.now < summon.readyAt - .17) step(match);
-  step(match, "assist");
-  assert.equal(summon.queued, "summonSwipe");
-  step(match, "assist", "down");
-  assert.equal(summon.queued, "summonSwipe");
-  opponent.x = 920;
-  advance(match, 30);
-  assert.equal(summon.charges, 2);
-  assert.equal(summon.queued, null);
-  assert(summon.rejectedUntil > match.now);
-
-  edge.x = 820;
-  const anchored = summon.x;
-  step(match, "assist", "left");
-  assert.notEqual(summon.x, anchored);
-  assert.equal(summon.x, 820);
+  assert(opponent.y>0);
+  assert.equal(ally.charges,2);
 });
 
-test("Rika can take a command on the same step Yuta attacks or guards", () => {
+test("Rika's hold chord consumes the skill key and neither key alone calls it", () => {
   const match = pair("edge", "pulse");
-  const [edge] = match.players;
-  match.activateStatus(edge, { status: "summon", duration: 8 });
-  step(match, "assist attack");
-  assert.equal(edge.action?.id, "edge1");
-  assert.equal(edge.status.summon.action?.id, "summonSwipe");
-  const guarded = pair("edge", "pulse");
-  const [player] = guarded.players;
-  guarded.activateStatus(player, { status: "summon", duration: 8 });
-  step(guarded, "assist", "guard");
-  assert(player.guarding);
-  assert.equal(player.status.summon.action?.id, "summonSwipe");
+  const [owner] = match.players;
+  match.activateStatus(owner, { status: "summon", duration: 8 });
+  step(match, "super");
+  assert.equal(owner.status.summon.action, null);
+  advance(match, 50);
+  step(match, "skill", "super");
+  assert.equal(owner.action,null);
+  assert.equal(owner.status.summon.action?.id,"summonGrab");
+
+  const reverse = pair("edge", "pulse");
+  const [player] = reverse.players;
+  reverse.activateStatus(player, { status: "summon", duration: 8 });
+  step(reverse, "skill", "skill");
+  assert.equal(player.action,null);
+  advance(reverse,4,"skill");
+  step(reverse, "super", "skill");
+  assert.equal(player.status.summon.action?.id,"summonGrab");
 });
 
+test("the diagonal warning starts on an airborne target and remains dodgeable", () => {
+  const match=pair("shear","pulse",300,790);
+  const target=match.players[1];
+  target.y=83;
+  step(match,"skill");
+  const line=match.pending.find(e=>e.type==="line").line;
+  assert(match.lineHits(line,target));
+  target.x=990;
+  assert(!advance(match,65).some(e=>e.type==="hit"&&e.move==="diagonal"));
+  assert.equal(target.hp,target.maxHP);
+});
 
 test("normal CPU can choose the new throw, anti-air and assist actions using the correct origin", () => {
   require("./cpu.js");
@@ -643,6 +647,6 @@ test("normal CPU can choose the new throw, anti-air and assist actions using the
     cpu.status.summon.x = target.x + 25;
     cpu.x = 850;
   });
-  assert(command.pressed.has("assist"));
+  assert(command.pressed.has("super") && command.pressed.has("skill"));
   assert(!command.held.has("down"));
 });

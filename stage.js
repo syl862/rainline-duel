@@ -284,7 +284,10 @@
     });
     for(const q of match?.projectiles||[])SkillArt.projectile(c,q,FLOOR,fightTime);
     for(const e of match?.effects||[]) {
-      if(e.type==='diagonal') continue;
+      if(e.type==='diagonal') {
+        SkillArt.diagonalMarker(c,e,FLOOR);
+        continue;
+      }
       const marked=e.type==='mark'?players[e.target]:null;
       if(marked) SkillArt.effect(c,{...e,x:marked.x,y:marked.y+50},FLOOR,fightTime);
       else SkillArt.effect(c,e,FLOOR,fightTime);
