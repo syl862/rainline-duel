@@ -241,8 +241,17 @@
     c.restore();
   }
   function draw(canvas,match,t=0,selection=['prism','shear'],opponentLabel='2P',interpolation) {
-    const c=canvas.getContext('2d');
-    c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0); background(c,t);
+    const c=canvas.getContext('2d',{alpha:false});
+    // Start in device pixels and establish an opaque frame before any translucent passes.
+    c.setTransform(1,0,0,1,0,0);
+    c.globalAlpha=1;
+    c.globalCompositeOperation='source-over';
+    c.clearRect(0,0,canvas.width,canvas.height);
+    c.fillStyle='#111827';
+    c.fillRect(0,0,canvas.width,canvas.height);
+    c.save();
+    c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
+    background(c,t);
     const players=match?.players||selection.map((id,i)=>({id,x:i===0?380:720,y:0,facing:i===0?1:-1,pose:'idle'}));
     const fightTime=match?.now??t;
     for(const e of match?.effects||[]) if(e.type==='diagonal'||e.type==='horizontal-warning') SkillArt.effect(c,e,FLOOR,fightTime);
@@ -304,6 +313,7 @@
         }
       },W,H);
     }
+    c.restore();
   }
   function portrait(canvas,id) {
     const c=canvas.getContext('2d'), w=canvas.width, h=canvas.height, p=looks[id]||looks.prism;
