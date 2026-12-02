@@ -80,7 +80,7 @@
     if(a?.phase!=='startup')return;
     if(a.id==='pull'){traction(c,p,a,y,t,.75);return;}
     const f=a.facing||p.facing||1, charge=clamp(a.age/a.startup,0,1);
-    const red=a.id==='prism3', purple=a.id==='prismSuper';
+    const red=a.id==='prismLift', purple=a.id==='prismSuper';
     if(red||purple){
       const x=p.x+f*(34+charge*8), h=y-78;
       const tint=red?'#ff384c':'#b689ff';
@@ -135,6 +135,7 @@
   function field(c,x,y,t,ending) {
     c.save();
     glow(c,x,y-9,157,ending?'#d6195e72':'#c528474c');
+    ring(c,x,y,Fight.config.shrineRadius,19,ending?'#ffabbc':'#ff5c797a',1.7);
     ring(c,x,y,102,19,'#f34d747c',1.4);
     ring(c,x,y,132,25,'#f34d7458',1.1,t*.8,t*.8+5.1);
     for(let i=0;i<10;i++){
@@ -154,6 +155,22 @@
     const [primary,core]=colors[style]||['#b4a7ff','#f6eaff'];
     c.save();c.lineCap='round';c.lineJoin='round';c.globalAlpha=Math.pow(life,.73);
     switch(e.type){
+      case 'shrine-pulse':
+        for(const dir of [-1,1]){
+          path(c,[[x-dir*e.range,y-18*dir],[x+dir*e.range,y+18*dir]],'#fc456b66',7);
+          path(c,[[x-dir*e.range,y-18*dir],[x+dir*e.range,y+18*dir]],'#ffd7df',1.8);
+        }
+        break;
+      case 'shrine-tell':
+        c.setLineDash([9,6]);
+        path(c,[[x,y+22],[x+f*e.range,y-28]],'#ff9cb0',1.65);
+        break;
+      case 'counter-cut':
+        for(const dir of [-1,1]){
+          path(c,[[x-33*f,y-dir*17],[x,y],[x+46*f,y+dir*25]],'#ff577a',3);
+          path(c,[[x-33*f,y-dir*17],[x,y],[x+46*f,y+dir*25]],'#ffe6ed',1);
+        }
+        break;
       case 'horizontal-warning':
         c.globalAlpha=.57+.28*progress;
         path(c,[[x,y],[x2,y]],'#ed2d484e',4);
@@ -218,7 +235,7 @@
         break;
       }
       case 'strike': {
-        const sword=e.fighter==='edge', cut=e.fighter==='shear'&&['shear3','shear4','shear5'].includes(move);
+        const sword=e.fighter==='edge', cut=e.fighter==='shear'||move==='shrineFinish';
         const range=Math.abs(x2-x);
         if(range&&progress<.72){
           const low=move?.endsWith('Low'), high=move?.endsWith('AntiAir');
@@ -235,10 +252,13 @@
         }else if(move?.endsWith('Slam')){
           const color=sword?'#aab8ff':'#ff9b99';
           crescent(c,x+f*range*.45,y,range*.88,55,f,.88,color+'99','#fff5ee',progress);
+        }else if(move==='shrineFinish'){
+          crescent(c,x+f*range*.33,y-12,range,105,f,-.17,'#ee365da7','#fff0f4',progress);
+          crescent(c,x+f*range*.38,y+5,range*.88,69,f,.16,'#a42e5a77','#fca2b7',progress);
         }else if(sword||cut){
           const low=move==='edgeLow', dive=move==='edgeAir';
           const width=move==='edgeFront'?range*1.12:range*.95;
-          const tilt={edge2:-.46,edge3:-1.02,edgeFront:.04,shear3:.50,shear4:-.64,shear5:-1.12}[move]??(dive?.64:.25);
+          const tilt={edge2:-.46,edge3:-1.02,edgeFront:.04,shear1:-.49,shear2:.58,shearLate:-.29,cleave:.83,shear3:.50,shear4:-.64,shear5:-1.12}[move]??(dive?.64:.25);
           c.save();
           c.globalAlpha*=.34;
           crescent(c,x+f*range*(.36+.13*progress),y+(low?26:7),width*.98,48,f,tilt+.2*progress,primary+'69',primary,progress);
@@ -247,7 +267,7 @@
           crescent(c,x+f*range*.46,y+(low?22:0),width,move==='edgeFront'?18:sword?48:31,f,tilt,fillColor,
             cut?'#ffb7be':e.upgraded?'#b4f4ff':'#eeefff',progress);
         }else{
-          const red=move==='prism3', long=move==='groundPunch'||move==='pulseFront';
+          const red=move==='prismLift', long=move==='groundPunch'||move==='pulseFront';
           const tx=x+f*range*.65,ty=y+(move==='groundPunch'?23:move==='pulse3'?-45:-13);
           if(e.fighter==='pulse'){
             const rise=move==='pulse3';

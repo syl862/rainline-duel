@@ -9,6 +9,7 @@
   };
   // Poses are hip, shoulder, lead wrist, rear wrist, lead foot, rear foot.
   const punches = {
+    prismLift:'blast',shearLate:'slash',cleave:'rake',shrineFinish:'slash',
     pulse1:'jab', pulse2:'cross', pulse3:'upper', pulseFront:'lunge', delayedPunch:'cross', groundPunch:'slam',
     blueOrb:'palm', violetOrb:'cast',
     pulseLow:'kick', pulseAir:'slam',
@@ -37,6 +38,11 @@
   };
   // Each keyframe sets hips, shoulder, wrists and planted feet.
   const authored = {
+    shrineFinish:[
+      [[-5,-43],[-14,-84],[-3,-92],[-16,-52],[23,0],[-30,0]],
+      [[12,-39],[34,-72],[74,-57],[-6,-53],[39,0],[-24,0]],
+      [[12,-40],[22,-68],[47,-43],[-8,-53],[35,0],[-24,0]],
+    ],
     wave:[
       [[-10,-40],[-5,-72],[7,-60],[-19,-41],[22,0],[-24,0]],
       [[9,-43],[24,-69],[67,-55],[-12,-47],[35,0],[-24,0]],

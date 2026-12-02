@@ -221,8 +221,8 @@ test("standing guard loses to a sweep; crouching guard blocks", () => {
 
 test("Prism can launch, cross up, dive into one bounce, and ground the opponent", () => {
   const m = pair("prism", "edge", 450, 491);
-  for (const id of ["prism1", "prism2", "prism3"]) {
-    step(m, "attack");
+  for (const id of ["prism1", "prism2", "prismLift"]) {
+    step(m, "attack", id === "prismLift" ? "right" : "");
     until(m, "hit", id);
     advance(m, 6);
   }
@@ -327,25 +327,30 @@ test("Shear wave can be guarded or jumped, and its advanced string adds an aeria
   assert(damage >= 40 && damage <= 47);
 });
 
-test("Shear field counts distinct damaging uses, rejects guards and resolves three finisher strikes", () => {
+test("Shrine pulses are separately blockable and the finisher requires a second super input", () => {
   const m = pair("shear", "pulse", 320, 500);
   m.players[0].meter = 100;
   step(m, "super");
-  advance(m, 135);
-  assert(m.players[0].status.field > 0);
-  step(m, "skill", "down", "", "guard");
-  assert(advance(m, 83, "", "guard").some(event => event.type === "block"));
-  assert.equal(m.players[0].status.fieldHits, 0);
-  advance(m, 67);
-  for (let i = 0; i < 3; i++) {
-    step(m, "skill", "down");
-    until(m, "hit", "wave");
-    assert.equal(m.players[0].status.fieldHits, i + 1);
-    if (i < 2) advance(m, 91);
-  }
-  assert(m.players[0].status.fieldFinish > 0);
-  assert.equal(advance(m, 92).filter(event => event.type === "hit" && event.move === "fieldFinish").length, 3);
+  assert.equal(advance(m, 211, "", "guard").filter(e => e.type === "block" && e.move === "shrinePulse").length, 2);
+  assert.equal(m.players[0].status.fieldPulses, 2);
+  assert.equal(m.players[1].hp, m.players[1].maxHP);
+  assert(!advance(m, 12).some(e => e.move === "shrineFinish"));
+  step(m, "super", "", "", "guard");
+  assert(advance(m, 50, "", "guard").some(e => e.type === "block" && e.move === "shrineFinish"));
   assert.equal(m.players[0].meter, 0);
+});
+
+test("the Shrine stays anchored and opponents outside its marked radius avoid both pulses", () => {
+  const m = pair("shear", "pulse", 320, 770);
+  m.players[0].meter = 100;
+  step(m, "super");
+  advance(m, 93);
+  const [caster, target] = m.players;
+  assert.equal(caster.status.fieldCenter, 320);
+  caster.x = 720;
+  advance(m, 123);
+  assert.equal(target.hp, target.maxHP);
+  assert.equal(caster.status.fieldPulses, 2);
 });
 
 test("Shear field survives a light hit but an ordinary floor attack ends it", () => {
@@ -363,7 +368,7 @@ test("Shear field survives a light hit but an ordinary floor attack ends it", ()
   expired.players[0].status.field = .09;
   step(expired, "skill");
   until(expired, "hit", "diagonal");
-  assert.equal(expired.players[0].status.fieldHits, 0);
+  assert.equal(expired.players[0].status.fieldPulses, 0);
 });
 
 test("Edge accepts a directional draw chord within tolerance and consumes a marked echo", () => {
@@ -730,4 +735,41 @@ test("combo splash waits for ground contact and wake ripple has a bounded gamepl
   assert(target.comboRecovering);
   step(match, "", "", "dash");
   assert.equal(target.wakeProtection, 0);
+});
+
+test("Gojo links all three palms from the first palm's maximum range", () => {
+  const m = pair("prism", "pulse", 350, 475);
+  for (const id of ["prism1", "prism2", "prism3"]) {
+    step(m, "attack");
+    until(m, "hit", id);
+    advance(m, 8);
+  }
+  assert.equal(m.players[1].x-m.players[0].x, 122);
+});
+
+test("Sukuna's fast second slash connects during stun and his delayed slash can be guarded", () => {
+  for (const [frames, move, type] of [[7, "shear2", "hit"], [30, "shearLate", "block"]]) {
+    const m = pair("shear", "pulse", 350, 470);
+    step(m, "attack");
+    until(m, "hit", "shear1");
+    advance(m, frames, "", "guard");
+    step(m, "attack", "", "", "guard");
+    assert(advance(m, 87, "", "guard").some(e => e.type === type && e.move === move));
+  }
+});
+
+test("Sukuna gains a counter bonus for horizontal slash and a punish bonus for Cleave", () => {
+  for (const [id, phase, key, held, damage] of [
+    ["wave", "startup", "skill", "down", 18],
+    ["cleave", "recovery", "skill", "right", 23]
+  ]) {
+    const m = pair("shear", "pulse");
+    step(m, key, held);
+    advance(m, id === "wave" ? 52 : 14);
+    const target = m.players[1];
+    m.startAction(target, "pulse1");
+    if (phase === "recovery") target.action.age = target.action.startup + target.action.active;
+    assert(advance(m, 8).some(e => e.type === "counter-cut" && e.move === id));
+    assert.equal(target.lastDamage, damage);
+  }
 });

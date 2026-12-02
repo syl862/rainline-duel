@@ -255,6 +255,9 @@
     background(c,t);
     const players=match?.players||selection.map((id,i)=>({id,x:i===0?380:720,y:0,facing:i===0?1:-1,pose:'idle'}));
     const fightTime=match?.now??t;
+    if(players.some(p=>p.status?.field>0)){
+      c.fillStyle='#10061255'; c.fillRect(0,0,W,H);
+    }
     for(const e of match?.effects||[]) if(e.type==='diagonal'||e.type==='horizontal-warning') SkillArt.effect(c,e,FLOOR,fightTime);
     players.forEach((p,i)=>{
       const prev=interpolation?.previous[i], drawBetween=prev?.player===p && Math.abs(prev.x-p.x)<24;
@@ -268,7 +271,7 @@
         SkillArt.wakeRipple(c,x,FLOOR+3,p.wakeProtection/Fight.config.comboWakeGrace,fightTime);
       }
       if(p.status?.field>0) {
-        SkillArt.field(c,p.x,FLOOR,fightTime,p.status.fieldFinish);
+        SkillArt.field(c,p.status.fieldCenter??p.x,FLOOR,fightTime,p.status.fieldPulses===2);
       }
       if(p.status?.summon) summon(c,p.status.summon,fightTime);
       const y=FLOOR-elevation, action=p.action;

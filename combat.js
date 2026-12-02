@@ -7,7 +7,7 @@
     floor: 430, width: 1100, height: 530, maxEnergy: 100, maxMeter: 100,
     rechargeDelay: 0.6, rechargeRate: 20, lowEnergy: 25, exhaustTime: 0.9,
     throwGrace: 0.16, throwTech: .13, inputBuffer: 0.14, actionBuffer: 0.24, superBuffer: 0.34, chord: 0.08, gravity: 1550,
-    wakeGrace: 0.10, comboWakeGrace: .18, comboLimit: 2.2, bodyGap: 39, dashCrossTime: 0.10,
+    wakeGrace: 0.10, comboWakeGrace: .18, comboLimit: 2.2, shrineRadius: 270, bodyGap: 39, dashCrossTime: 0.10,
     startingMeter: 20, meterOnHit: 185, meterOnDamage: 90,
     flashOpen: 0.09, flashClose: 0.16, comboScales: [1, 0.84, 0.72, 0.62, 0.54, 0.47, 0.42],
     prismShieldCost: 18, prismShieldInterval: 2.5, prismBurstDelay: 0.45,
@@ -29,9 +29,10 @@
   }
 
   const moves = {
-    prism1: move("映掌", 0.067, 0.085, 0.145, 9, 81, { push: 6 }),
-    prism2: move("折肘", 0.08, 0.085, 0.165, 11, 94, { push: 8, stride: 65 }),
-    prism3: move("赫", 0.108, 0.10, 0.26, 15, 102, { cost: 24, launch: 510, push: 23, stun: 0.59 }),
+    prism1: move("掌前冲击", .067, .085, .145, 9, 125, { push: 6 }),
+    prism2: move("苍引掌", .08, .085, .165, 11, 138, { pullShort: 25, push: 0, maxY: 125 }),
+    prism3: move("震开", .108, .10, .26, 15, 133, { resetGap: 122, push: 0, stun: .37 }),
+    prismLift: move("赫·挑掌", .108, .10, .26, 15, 133, { cost: 24, launch: 510, push: 23, stun: .59 }),
     prismFront: move("滑掌", 0.112, 0.10, 0.21, 10, 85, { stride: 285, push: 7 }),
     prismLow: move("绊扫", 0.105, 0.10, 0.20, 11, 85, { level: "low", maxY: 25, push: 16 }),
     prismAir: move("坠掌", 0.08, 0.13, 0.16, 11, 88, { level: "overhead" }),
@@ -41,9 +42,11 @@
     blueOrb: move("苍·弹", .15, .03, .27, 10, 0, { cost: 18, cooldown: .9, projectile: "blueOrb", pullShort: 46, push: 0 }),
     prismSuper: move("虚式「茈」", 0.65, 0.04, 0.33, 26, 0, { super: true, projectile: "beam" }),
 
-    shear1: move("平掌", 0.078, 0.085, 0.15, 9, 84, { push: 7 }),
-    shear2: move("截肘", 0.088, 0.085, 0.17, 10, 97, { push: 7 }),
-    shear3: move("破弦斩", 0.113, 0.11, 0.29, 12, 108, { push: 70 }),
+    shear1: move("单指斜斩", .078, .085, .15, 9, 120, { push: 7 }),
+    shear2: move("交叉斩", .088, .085, .17, 10, 130, { push: 7 }),
+    shear3: move("踏步袈裟斩", .113, .10, .34, 14, 142, { stride: 130, down: .46, push: 52 }),
+    shearLate: move("延迟追斩", .245, .09, .30, 13, 152, { push: 10, stun: .32 }),
+    cleave: move("捌", .15, .09, .33, 19, 90, { cost: 19, cooldown: .8, punishBonus: 4 }),
     shearBranch: move("跨步掌", 0.11, 0.11, 0.19, 9, 95, { stride: 220, stun: 0.34, push: 7 }),
     shear4: move("绯击", 0.098, 0.105, 0.17, 12, 106, { glow: true, stun: 0.34, push: 7 }),
     shear5: move("裂锋", 0.118, 0.095, 0.27, 17, 115, { launch: 440, stun: 0.53, followup: true, push: 38 }),
@@ -51,9 +54,13 @@
     shearLow: move("扫弦", 0.112, 0.095, 0.22, 10, 87, { level: "low", maxY: 25, push: 17 }),
     shearAir: move("压弦", 0.09, 0.13, 0.19, 10, 92, { level: "overhead" }),
     shearDash: move("掠步", 0.025, 0.15, 0.13, 0, 0, { dash: "step", stride: 660, cost: 10, dashCooldown: 0.5 }),
-    wave: move("横斩", .45, .025, .40, 14, 0, { cost: 22, cooldown: 1.18, line: "horizontal" }),
+    wave: move("横斩", .45, .025, .40, 14, 0, { cost: 22, cooldown: 1.18, line: "horizontal", counterBonus: 4 }),
     diagonal: move("延迟斜斩", 0.13, 0.025, 0.25, 15, 0, { cost: 19, cooldown: 0.66, line: true, stun: 0.34 }),
-    shearSuper: move("伏魔御厨子", 0.75, 0.04, 0.23, 0, 0, { super: true, status: "field", duration: 8 }),
+    shearSuper: move("伏魔御厨子", 0.75, 0.04, 0.23, 0, 0, { super: true, status: "field", duration: 2 }),
+
+    shrinePulse: move("领域斩击", 0, 0, 0, 8, 0, { super: true, stun: .14, push: 0 }),
+    shrineFinish: move("领域·巨斩", .24, .11, .35, 34, 420,
+      { super: true, maxY: 126, push: 82, down: .5, stun: .25, breakArmor: true }),
 
     edge1: move("横锋", 0.078, 0.105, 0.145, 10, 122, { push: 6 }),
     edge2: move("回锋", 0.09, 0.095, 0.165, 11, 130, { push: 8 }),
@@ -98,11 +105,13 @@
   }
 
   for (const [id, attack] of Object.entries(moves)) {
+    if (["prism1","prism2","prism3","shear1","shear2","shear3"].includes(id)) continue;
     if (/^(prism|shear|edge|pulse)([1-5]|Front|Air|Low|Branch)$/.test(id)) {
       attack.range = Math.round(attack.range * (id.endsWith("Front") ? 1.10 : 1.15));
     }
   }
 
+  const sumDuration = a => a.startup + a.active + a.recovery;
   const epsilon = 1e-8;
   const empty = { held: new Set(), pressed: new Set() };
   const clamp = (x, low, high) => Math.max(low, Math.min(high, x));
@@ -120,7 +129,7 @@
       buffer: new Map(), wake: new Map(), previous: new Set(), lastContact: -1, markOwner: null,
       spentAt: -10, abilityAt: 0, dashAt: 0, shieldAt: 0, emptyPending: false,
       status: {
-        field: 0, fieldHits: 0, fieldFinish: 0, upgrade: 0, mark: 0, summon: null, armor: 0,
+        field: 0, fieldPulses: 0, fieldFinish: 0, upgrade: 0, mark: 0, summon: null, armor: 0,
         blackFlash: null, blackFlashResult: "", infinityReady: id === "prism", energyFlash: 0, exhausted: 0,
       },
     };
@@ -249,6 +258,14 @@
     }
 
     trySuper(p, opponent) {
+      if (p.buffer.has("super") && p.status.field > 0 && p.status.fieldPulses === 2 &&
+        !p.y && !p.action && !p.blockstun && !this.incapacitated(p)) {
+        p.buffer.delete("super");
+        p.status.field = 0;
+        p.status.fieldFinish = sumDuration(moves.shrineFinish);
+        this.startAction(p, "shrineFinish", p.facing);
+        return;
+      }
       if (!p.buffer.has("super") || p.meter < config.maxMeter - epsilon || p.y || p.blockstun ||
         this.incapacitated(p) || this.activeSuper(p)) return;
       if (p.action && (p.action.super || !p.action.connected || opponent.stun <= epsilon)) return;
@@ -296,7 +313,7 @@
         s[key] = Math.max(0, s[key] - dt);
       }
       if (!s.mark) p.markOwner = null;
-      if (!s.field && !s.fieldFinish) s.fieldHits = 0;
+      if (!s.field) s.fieldPulses = 0;
       if (s.summon && (s.summon.remaining -= dt) <= 0) s.summon = null;
       if (!s.exhausted && !p.emptyPending) {
         const elapsed = Math.min(dt, this.now - p.spentAt - config.rechargeDelay);
@@ -401,7 +418,7 @@
         if (canSkill) {
           let id;
           if (p.id === "prism") id = air ? "dive" : skill.down ? "blueOrb" : "pull";
-          if (!air && p.id === "shear") id = skill.down ? "wave" : "diagonal";
+          if (!air && p.id === "shear") id = skill.down ? "wave" : direction(skill) > 0 ? "cleave" : "diagonal";
           if (!air && p.id === "edge") {
             if (skill.down) id = "violetOrb";
             else if (!s.upgrade) id = "enhance";
@@ -421,7 +438,7 @@
 
       const chordWaiting = (buffered) => p.id === "edge" && !air && buffered &&
         (buffered.dir || horizontalInput) && this.now - buffered.time < config.chord - epsilon;
-      if (dash && !air && (free || p.id === "prism" && cancel(["prism3"])) && !chordWaiting(dash) &&
+      if (dash && !air && (free || p.id === "prism" && cancel(["prismLift"])) && !chordWaiting(dash) &&
         this.now >= p.dashAt - epsilon) {
         consume("dash");
         this.startAction(p, p.id + "Dash", dash.dir || p.facing);
@@ -447,12 +464,15 @@
           switch (p.id) {
             case "prism":
               if (cancel(["prism1", "prismFront"])) id = "prism2";
-              if (cancel(["prism2"])) id = "prism3";
+              if (cancel(["prism2"])) id = forward ? "prismLift" : "prism3";
               if (free && !id) id = forward ? "prismFront" : "prism1";
               break;
             case "shear":
-              if (cancel(["shear1", "shearFront"])) id = "shear2";
-              if (cancel(["shear2"])) id = forward ? "shearBranch" : "shear3";
+              if (p.shearConfirm && attack.time >= p.shearConfirm.hit &&
+                this.now <= p.shearConfirm.hit + .61 && (!working || working.id === p.shearConfirm.id)) {
+                id = attack.time - p.shearConfirm.hit <= .17 ? "shear2" : "shearLate";
+              } else if (cancel(["shear1", "shearFront"])) id = "shear2";
+              if (cancel(["shear2", "shearLate"])) id = forward ? "shearBranch" : "shear3";
               if (cancel(["shearBranch"])) id = "shear4";
               if (cancel(["shear4"])) id = "shear5";
               if (free && !id) id = forward ? "shearFront" : "shear1";
@@ -509,6 +529,10 @@
         phase: "startup", facing, sharpened, fromY: p.y,
       };
       p.action = action;
+      p.shearConfirm = null;
+      if (id === "shrineFinish") {
+        this.effect("shrine-tell", p, p.x, 45, action.startup, { facing, range: action.range });
+      }
       if (!m.dash || p.comboRecovering) p.wakeProtection = 0;
       p.linkId = "";
       p.linkUntil = 0;
@@ -698,7 +722,14 @@
         };
       } else {
         p.status[a.status] = a.duration;
-        if (a.status === "field") p.status.fieldHits = 0;
+        if (a.status === "field") {
+          p.status.fieldPulses = 0;
+          p.status.fieldCenter = p.x;
+          for (const delay of [.42, .96]) {
+            this.pending.push({ type: "shrine", source: p, due: this.now + delay,
+              move: { ...moves.shrinePulse, id: "shrinePulse" } });
+          }
+        }
         if (a.status === "upgrade") p.echoAt = this.now + config.drawBonus.echoDelay;
       }
       this.effect(a.status, p, p.x, p.y + 45, .38);
@@ -851,6 +882,15 @@
           if (summon?.action?.phase === "startup" && this.lineHits(line, summon)) {
             this.interruptSummon(entry.source, summon, entry.move.id);
           }
+        } else if (entry.type === "shrine") {
+          const {source} = entry, status = source.status;
+          if (status.field > 0) {
+            status.fieldPulses++;
+            this.effect("shrine-pulse", source, status.fieldCenter, 42, .22, { range: config.shrineRadius });
+            if (Math.abs(target.x-status.fieldCenter) <= config.shrineRadius && target.y <= 108) {
+              impacts.push({ ...entry, target, facing: towards(source.x,target.x) || source.facing });
+            }
+          }
         } else if (!entry.cancelled) {
           impacts.push({ ...entry, target });
         }
@@ -924,9 +964,10 @@
     prepareImpact(impact) {
       const { target: p, move: m } = impact;
       const unavoidable = !!m.unavoidable;
+      impact.counter = m.counterBonus && !!p.action && p.action.phase !== "recovery";
+      impact.punish = m.punishBonus && p.action?.phase === "recovery";
       const canThrow = this.throwable(p) || m.normalThrow && p.action?.normalThrow &&
         p.action.phase !== "recovery" && !p.clutched;
-      impact.fieldEligible = impact.field && impact.source.status.field > 0;
       impact.sourceMeterLocked = !!this.activeSuper(impact.source);
       impact.targetMeterLocked = !!this.activeSuper(p);
       if (!p.hp || p.comboFall || !unavoidable && (this.invulnerable(p) || m.grab && !canThrow)) {
@@ -977,7 +1018,7 @@
       }
 
       const scale = m.unscaled ? 1 : getScale(target.combo);
-      this.damage(source, target, m, m.damage * scale, impact.sourceMeterLocked, impact.targetMeterLocked);
+      this.damage(source, target, m, (m.damage + (impact.counter ? m.counterBonus : 0) + (impact.punish ? m.punishBonus : 0)) * scale, impact.sourceMeterLocked, impact.targetMeterLocked);
       if (!target.combo) target.comboStartedAt = this.now;
       target.combo++;
       if (this.endLongCombo(source, target, facing)) {
@@ -990,6 +1031,7 @@
         target.stun = Math.max(target.stun, m.stun);
         target.blockstun = 0;
         target.action = null;
+        target.shearConfirm = null;
         target.linkId = "";
         target.linkUntil = 0;
         if (m.grab) {
@@ -1047,7 +1089,13 @@
       }
 
       this.push(source, target, facing, armor ? m.push * .25 : m.push);
+      if (m.resetGap && !armor) this.push(source, target, facing, Math.max(0, m.resetGap - Math.abs(target.x-source.x)));
+      if (impact.counter || impact.punish) {
+        this.effect("counter-cut", source, x, y, .26, { facing });
+        this.emit("counter-cut", source, { target: target.index, move: m.id, x, y });
+      }
       if (action && source.action === action) {
+        if (m.id === "shear1" || m.id === "shearFront") source.shearConfirm = { hit: this.now, id: m.id };
         action.connected = true;
         source.linkId = action.id;
         source.linkUntil = this.now + m.stun;
@@ -1082,27 +1130,9 @@
         source.status.blackFlashResult = "";
       }
 
-      if (impact.fieldEligible && source.status.fieldHits < 3) {
-        source.status.fieldHits++;
-        if (source.status.fieldHits === 3) this.fieldFinish(source, target, facing);
-      }
       this.effect(m.unavoidable && m.super ? "super-hit" : "hit", source, x, y, .26, { facing, combo: target.combo, move: m.id });
       this.emit("hit", source, { target: target.index, move: m.id, damage: impact.damage ?? target.lastDamage, x, y, combo: target.combo });
       this.hitstop = Math.max(this.hitstop, m.super ? .055 : .039);
-    }
-
-    fieldFinish(source, target, facing) {
-      source.status.field = 0;
-      source.status.fieldFinish = .68;
-      target.stun = Math.max(target.stun, .76);
-      target.action = null;
-      target.vx = 0;
-      this.effect("field-finish", source, target.x, target.y + 50, .62, { target: target.index });
-      [0.09, 0.22, 0.39].forEach((delay, i) => {
-        this.queueHit("field", source, delay, { facing },
-          { id: "fieldFinish", name: "万弦终奏", damage: 5.5, stun: .36, down: i === 2 ? .52 : 0,
-            super: true, breakArmor: true, unscaled: true });
-      });
     }
 
     queueHit(type, source, delay, base, extra) {
@@ -1240,7 +1270,7 @@
         }
         p.action = null;
         p.clutched = false;
-        p.status.field = p.status.fieldFinish = p.status.fieldHits = p.status.upgrade = p.status.mark =
+        p.status.field = p.status.fieldFinish = p.status.fieldPulses = p.status.upgrade = p.status.mark =
           p.status.armor = p.status.exhausted = 0;
         p.status.summon = p.status.blackFlash = null;
         p.status.blackFlashResult = "";

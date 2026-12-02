@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const ranges={prism:94,shear:101,edge:134,pulse:89};
+  const ranges={prism:125,shear:120,edge:134,pulse:89};
 
   class CPU {
     constructor(difficulty='normal') {
@@ -94,7 +94,7 @@
         this.nextDecision=now+(this.normal?.15+this.random()*.21:.27+this.random()*.32);
         this.direction=gap>range-14?forward:null;
         this.crouch=false;
-        if(me.meter>=100&&(!me.action)&&rate<.55) {
+        if(!me.action&&((me.meter>=100&&rate<.55)||(me.status.fieldPulses===2&&gap<410&&rate<.78))) {
           pressed.add('super');
         } else if(me.status.summon?.charges && !me.status.summon.action &&
           now>=me.status.summon.readyAt && Math.abs(me.status.summon.x-opponent.x)<100 &&
@@ -120,7 +120,9 @@
         } else if(gap>range+40&&me.energy>=16&&rate<.22) {
           pressed.add('dash');
         } else if(gap<range+25) {
-          if(me.id==='prism'&&rate<.12&&me.energy>=18) pressed.add('skill');
+          if(me.id==='shear'&&gap<85&&opponent.action?.phase==='recovery'&&me.energy>=19&&rate<.35){
+            this.direction=forward;pressed.add('skill');
+          } else if(me.id==='prism'&&rate<.12&&me.energy>=18) pressed.add('skill');
           else if(me.id==='edge'&&rate<.16&&me.energy>=18) pressed.add('skill');
           else if(me.id==='pulse'&&rate<.32&&me.energy>=20) { pressed.add('skill'); this.crouch=rate<.12; }
           else if(rate<.86) { pressed.add('attack'); this.crouch=rate>.73; }

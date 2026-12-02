@@ -119,7 +119,7 @@
       guide.append(row);
     }
     const tips = document.createElement("p");
-    tips.textContent = "后＋技能 对空　空中下＋普攻 砸地　下＋技能 五条苍／乙骨紫球／宿傩横斩　里香追敌，乙骨出招时自动协同，大招键＋技能键指挥里香压制";
+    tips.textContent = "后＋技能 对空　空中下＋普攻 砸地　下＋技能 五条苍／乙骨紫球／宿傩横斩　宿傩前＋技能 捌　里香追敌，乙骨出招时自动协同，大招键＋技能键指挥里香压制";
     guide.append(tips);
   }
 
@@ -205,8 +205,9 @@
     if (status.exhausted) pieces.push("咒力耗尽");
     else if (player.energy < 25) pieces.push("⚠ 低咒力");
     if (player.id === "prism" && status.infinityReady) pieces.push("无下限可用");
-    if (status.fieldFinish > 0) pieces.push("领域 3/3 · 追斩");
-    else if (status.field > 0) pieces.push("领域 " + (status.fieldHits ?? 0) + "/3 · " + Math.ceil(status.field) + " 秒");
+    if (status.fieldFinish > 0) pieces.push("领域巨斩");
+    else if (status.field > 0) pieces.push(status.fieldPulses === 2 ? "巨斩就绪 · 再按大招键" :
+      "领域斩击 " + status.fieldPulses + "/2");
     if (status.upgrade > 0) pieces.push("剑刃强化 " + Math.ceil(status.upgrade) + " 秒");
     if (status.summon) {
       const summon = status.summon;
@@ -419,6 +420,7 @@
     if (events.some(event => event.type === "super-release")) playTone(68, 0.24, 0.105, "triangle");
     else if (events.some(event => event.type === "super")) playTone(181, 0.34, 0.045, "triangle");
     else if (events.some(event => event.type === "black-flash")) playTone(54, 0.21, 0.10, "triangle");
+    else if (events.some(event => event.type === "counter-cut")) playTone(62, .15, .095, "triangle");
     else if (events.some(event => event.type === "hit")) playTone(82, 0.11, 0.06, "triangle");
     else if (events.some(event => event.type === "block" || event.type === "parry")) playTone(370, 0.09, 0.03, "triangle");
     else if (events.some(event => event.type === "action" && event.move)) playTone(145, 0.06, 0.009, "triangle");
