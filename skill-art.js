@@ -162,6 +162,20 @@
           path(c,[[tx+f*(10+i*5),ty-4],[tx,ty],[tx-f*(6+i),ty+3]],'#8cecff',1.6);
         }
         break;
+      case 'gojo-trail':
+        for(let i=0;i<3;i++){
+          const kick=move==='prism2', center=x+f*(kick?36:27), height=y+(kick?30:0);
+          ring(c,center-f*i*5,height+i*4,17+i*7,kick?9+i*4:18+i*7,
+            i===0?'#c8fbff':'#739cff77',2.1,-1.3,1.2,f>0?0:Math.PI);
+        }
+        break;
+      case 'gojo-push':
+        for(let i=0;i<3;i++){
+          const reach=progress*(32+i*11);
+          ring(c,x+f*(reach+i*11),y,13+progress*19,17+progress*27,
+            ['#f2e6ff','#8d9dff','#9572e8'][i],2.8-i*.55,-1.35,1.35,f>0?0:Math.PI);
+        }
+        break;
       case 'palm-contact':
         ring(c,x,y,8+16*progress,17+25*progress,'#b8f6ff',1.7,-1.4,1.4,f>0?0:Math.PI);
         break;

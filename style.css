@@ -123,3 +123,6 @@ kbd { display: inline-block; color: #eef6ff; font-size: .77rem; background: #151
 .super-meter.ready .fill { animation:readyPulse 1s ease-in-out infinite alternate; }
 @keyframes readyPulse { from {opacity:1} to {opacity:.62} }
 @media (prefers-reduced-motion:reduce) { .super-meter.ready .fill {animation:none} }
+.anim-inspector { margin:1rem 0; padding:1rem; border:1px solid var(--line); border-radius:8px; }
+.anim-inspector label,.anim-inspector button,.anim-inspector p { margin:.35rem; }
+.anim-inspector canvas { display:block; width:min(100%,620px); height:auto; }

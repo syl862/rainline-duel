@@ -86,3 +86,7 @@ python -m pip install playwright
 python -m playwright install chromium --only-shell
 npm test
 ```
+
+## 动作检视
+
+在 HTTP 试玩地址加 `?anim=1`。选择角色与动作后可播放、暂停、单步、左右镜像并导出全帧 PNG。离线用 README 开头的本地 HTTP 启动命令打开检视页。使用 `python animation-audit.py` 重新导出接触表及 CSV，使用 `python animation-keyboard.py` 运行五条普攻的 Chromium 键盘回归。

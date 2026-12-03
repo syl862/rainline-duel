@@ -777,14 +777,14 @@ test("combo splash waits for ground contact and wake ripple has a bounded gamepl
   assert.equal(target.wakeProtection, 0);
 });
 
-test("Gojo links all three palms from the first palm's maximum range", () => {
+test("Gojo links palm, kick and push from the first strike's maximum range", () => {
   const m = pair("prism", "pulse", 350, 500);
   for (const id of ["prism1", "prism2", "prism3"]) {
     step(m, "attack");
     until(m, "hit", id);
     advance(m, 8);
   }
-  assert.equal(m.players[1].x-m.players[0].x, 122);
+  assert.equal(m.players[1].x-m.players[0].x, 150 + moves.prism1.push + moves.prism3.push - 23);
 });
 
 test("Sukuna's fast second slash connects during stun and his delayed slash can be guarded", () => {
@@ -1067,4 +1067,15 @@ test("CPU varies a repeated low and acts again after a Kanpo stagger", () => {
   }
   assert.equal(c.stun,0);
   assert.ok(attacked);
+});
+
+test("Gojo buffers only within the new chain and restarts after the link expires", () => {
+  const m = pair("prism","pulse",350,510);
+  step(m,"attack");
+  advance(m,5);
+  step(m,"attack");
+  until(m,"action","prism2");
+  advance(m,100);
+  step(m,"attack");
+  until(m,"action","prism1");
 });

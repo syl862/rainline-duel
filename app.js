@@ -561,7 +561,7 @@
   let lastFrame;
   let finishAccumulator = 0;
 
-  const build = "kanpo1";
+  const build = "anim1";
   let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
   const trace = [];
   function snapshot() {
@@ -569,7 +569,7 @@
       roster: fighterIds.slice(), fps:Math.round(1/averageFrame), quality, distance: match && Math.abs(match.players[0].x-match.players[1].x),
       players: match?.players.map(p=>({id:p.id,x:p.x,y:p.y,hp:p.hp,maxHP:p.maxHP,ce:p.meter,
         facing:p.facing,state:p.reverse?"reverse":p.stun?"stun":p.pose,stun:p.stun,guard:!!p.guarding,
-        action:p.action?.id,lockedFacing:p.action?.facing,skillCooldown:Math.max(0,p.abilityAt-match.now)})),
+        action:p.action?.id,actionAge:p.action?.age,actionPhase:p.action?.phase,lockedFacing:p.action?.facing,skillCooldown:Math.max(0,p.abilityAt-match.now)})),
       ai: cpu && { personality:cpu.personality,decision:cpu.decision,reason:cpu.rejection,next:cpu.nextDecision },
       events: trace.map(e=>({...e})),
       cpuActions:trace.filter(e=>e.type==="action"&&e.player===1).length };

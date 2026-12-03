@@ -60,19 +60,19 @@
       [[9,-42],[20,-71],[41,-38],[-9,-44],[34,0],[-24,0]],
     ],
     prism1:[
-      [[-7,-51],[-4,-83],[10,-75],[-14,-59],[19,0],[-21,0]],
-      [[3,-51],[13,-83],[51,-80],[-9,-63],[23,0],[-21,0]],
-      [[5,-51],[10,-81],[35,-76],[-12,-62],[23,0],[-21,0]],
+      [[-5,-51],[-5,-83],[19,-74],[-14,-58],[18,-6],[-18,0]],
+      [[4,-51],[10,-83],[29,-79],[-9,-62],[17,0],[-18,0]],
+      [[3,-51],[7,-82],[29,-76],[-12,-61],[17,0],[-18,0]],
     ],
     prism2:[
-      [[3,-51],[13,-82],[47,-78],[-14,-56],[23,0],[-21,0]],
-      [[0,-51],[7,-81],[41,-70],[-14,-53],[24,0],[-21,0]],
-      [[-5,-50],[0,-79],[24,-77],[-12,-56],[22,0],[-22,0]],
+      [[-6,-51],[-7,-83],[13,-68],[-16,-59],[13,-19],[-18,0]],
+      [[2,-51],[-1,-83],[17,-68],[-16,-53],[38,-48],[-18,0]],
+      [[-1,-51],[1,-83],[23,-73],[-15,-58],[29,-24],[-18,0]],
     ],
     prism3:[
-      [[-8,-48],[-7,-78],[13,-64],[7,-62],[20,0],[-23,0]],
-      [[5,-54],[17,-84],[49,-82],[27,-77],[26,0],[-27,0]],
-      [[6,-53],[15,-84],[43,-83],[15,-72],[26,0],[-27,0]],
+      [[-5,-50],[-4,-80],[18,-67],[4,-60],[18,0],[-18,0]],
+      [[4,-53],[13,-84],[40,-80],[15,-72],[19,0],[-18,0]],
+      [[3,-52],[10,-83],[34,-78],[1,-66],[19,0],[-18,0]],
     ],
     shear1:[
       [[-8,-47],[-7,-78],[-6,-91],[-18,-54],[20,0],[-25,0]],
@@ -256,6 +256,10 @@
       s.facing=facing;
     }
     const next=targetPose(f,s,t);
+    if(f.action?.stepDistance && f.id==="prism"){
+      const a=f.action, planted=1-ease((a.age-a.startup-a.active)/a.recovery);
+      next[5]=at(next[5],-(a.stepTravel??0)/.79*planted,0);
+    }
     const timed=timedStrikes.has(f.action?.id);
     const duration=f.action?Math.min(.055,f.action.startup*.67):.09;
     const settle=s.entry&&!timed?ease((t-s.entered)/duration):1;
@@ -342,10 +346,10 @@
   }
 
   // Map each original bone to its animated axis, retaining the texture width.
-  function transform(fromA,fromB,toA,toB){
+  function transform(fromA,fromB,toA,toB,limitStretch=false){
     const source=delta(fromB,fromA), target=delta(toB,toA);
     const sourceLen=length(source), targetLen=length(target)||1;
-    const along=clamp(targetLen/sourceLen,.62,1.65);
+    const along=limitStretch?clamp(targetLen/sourceLen,.94,1.06):clamp(targetLen/sourceLen,.62,1.65);
     return p=>{
       const local=delta(p,fromA), u=dot(source,local)*along/sourceLen, v=cross(source,local)/sourceLen;
       return [toA[0]+(target[0]*u-target[1]*v)/targetLen,toA[1]+(target[1]*u+target[0]*v)/targetLen];
@@ -398,7 +402,7 @@
     const facing=f.action?.facing||f.facing||1;
     const close=opponent&&Math.abs(f.y-opponent.y)<52&&timedStrikes.has(f.action?.id);
     const contact=close?(opponent.x-x)*facing:Infinity;
-    if(contact>=0&&contact<94){
+    if(contact>=0&&contact<94 && f.action?.id!=="prism2"){
       const limit=r[0][0]+(contact-20)/unit;
       p[1][0]=Math.min(p[1][0],limit);
       p[2][0]=Math.min(p[2][0],limit-4);
@@ -410,11 +414,12 @@
       p.push(at(r[6+i],mix(da[0],db[0],bias),mix(da[1],db[1],bias)));
     }
     c.save();
-    c.scale(facing*unit,unit);c.translate(-r[0][0],-floor);
+    c.scale(facing*unit,unit);c.translate(-(r[4][0]+r[5][0])/2,-floor);
     if(f.pose==='idle'&&!f.action&&!f.clutched&&pose.every((point,i)=>length(delta(point,base[i]))<2)){
       c.drawImage(atlas,column,0,width,height,0,0,width,height);
     }else{
-      const edits=bones.map(([a,b])=>transform(r[a],r[b],p[a],p[b]));
+      const plantedStrike=f.id==="prism"&&f.action?.stepDistance!==undefined;
+      const edits=bones.map(([a,b])=>transform(r[a],r[b],p[a],p[b],plantedStrike));
       const headLift=[5,-17], torso=delta(p[1],p[0]), restTorso=delta(r[1],r[0]);
       const headTilt=clamp(Math.atan2(cross(restTorso,torso),dot(restTorso,torso)),-.85,.85);
       edits.push(transform(r[1],at(r[1],...headLift),p[1],at(p[1],
@@ -443,5 +448,5 @@
     c.restore();
     return true;
   }
-  globalThis.FighterArt={draw};
+  globalThis.FighterArt={draw,ready:()=>Boolean(atlas?.naturalWidth)};
 })();

@@ -17,6 +17,12 @@
   });
 
   const CONFIG = {
+    characters: { gojo: { basic: {
+      linkWindow: .25,
+      palm: { startup: .09, active: .06, recovery: .16, stepDistance: 14, range: 150 },
+      kick: { startup: .08, active: .06, recovery: .18, stepDistance: 9, range: 163 },
+      push: { startup: .11, active: .07, recovery: .25, stepDistance: 0, range: 151, push: 24 },
+    } } },
     guardRead: { repetitions: 3, memory: 2.4, stagger: .32 },
     facingTolerance: .5,
     yuta: { followDamage: .5 },
@@ -173,10 +179,11 @@
     return { name, startup, active, recovery, damage, range, stun: 0.27, level: "mid", push: 12, ...extra };
   }
 
+  const { palm, kick, push } = CONFIG.characters.gojo.basic;
   const moves = {
-    prism1: move("掌前冲击", .067, .085, .145, 9, 150, { push: 6 }),
-    prism2: move("苍引掌", .08, .085, .165, 11, 163, { pullShort: 34, push: 0, maxY: 125 }),
-    prism3: move("震开", .108, .10, .26, 15, 151, { resetGap: 122, push: 0, stun: .24 }),
+    prism1: move("前踏掌击", palm.startup, palm.active, palm.recovery, 9, palm.range, { stepDistance: palm.stepDistance, push: 6 }),
+    prism2: move("回旋踢", kick.startup, kick.active, kick.recovery, 11, kick.range, { stepDistance: kick.stepDistance, push: 0 }),
+    prism3: move("推击", push.startup, push.active, push.recovery, 15, push.range, { stepDistance: push.stepDistance, push: push.push, stun: .24 }),
     prismLift: move("赫·挑掌", .108, .10, .26, 15, 151, { cost: 24, launch: 510, push: 23, stun: .59 }),
     prismFront: move("滑掌", 0.112, 0.10, 0.21, 10, 133, { stride: 245, push: 7, plantStep: true }),
     prismLow: move("绊扫", 0.105, 0.10, 0.20, 11, 85, { level: "low", maxY: 25, push: 16 }),
@@ -562,7 +569,9 @@
       for (const [key, buffered] of p.buffer) {
         const limit = this.enabled("input") ? CONFIG.input.buffer : key === "super" ? config.superBuffer :
           key === "attack" || key === "skill" ? config.actionBuffer : config.inputBuffer;
-        if (this.now - buffered.time > limit + epsilon) p.buffer.delete(key);
+        const awaitingPrismLink = key === "attack" && p.action?.stepDistance !== undefined &&
+          (p.action.id === "prism1" || p.action.id === "prism2") && (p.action.phase !== "recovery" || p.prismLink?.until >= this.now);
+        if (!awaitingPrismLink && this.now - buffered.time > limit + epsilon) p.buffer.delete(key);
       }
     }
     incapacitated(p) {
@@ -688,7 +697,7 @@
           return;
         }
       } else if (skill) {
-        const canSkill = free || p.id === "prism" && cancel(["prism1", "prism2", "prismFront"]) ||
+        const canSkill = free || p.id === "prism" && cancel(["prism1", "prism2", "prism3", "prismFront"]) ||
           p.id === "shear" && cancel(["shear1", "shear2", "shearFront"]) ||
           p.id === "pulse" && cancel(["pulse1", "pulse2", "pulseFront"]) ||
           p.id === "edge" && cancel(["edge1", "edge2", "edgeFront"]);
@@ -715,7 +724,7 @@
 
       const chordWaiting = (buffered) => p.id === "edge" && !air && buffered &&
         (buffered.dir || horizontalInput) && this.now - buffered.time < config.chord - epsilon;
-      if (dash && !air && (free || p.id === "prism" && cancel(["prismLift"])) && !chordWaiting(dash) &&
+      if (dash && !air && (free || p.id === "prism" && cancel(["prismLift","prism1","prism2","prism3"])) && !chordWaiting(dash) &&
         this.now >= p.dashAt - epsilon) {
         consume("dash");
         this.startAction(p, p.id + "Dash", dash.dir || p.facing);
@@ -741,8 +750,14 @@
         } else {
           switch (p.id) {
             case "prism":
-              if (cancel(["prism1", "prismFront"])) id = "prism2";
-              if (cancel(["prism2"])) id = forward ? "prismLift" : "prism3";
+              if (cancel(["prismFront"])) id = "prism2";
+              const current = working?.id;
+              const linking = p.prismLink;
+              if ((free || working.phase === "recovery") && linking?.until >= this.now - epsilon) {
+                if (linking.id === "prism1") id = "prism2";
+                if (linking.id === "prism2") id = forward && linking.connected ? "prismLift" : "prism3";
+              }
+              if (!id && (current === "prism1" || current === "prism2") && working.phase !== "recovery") return;
               if (free && !id) id = forward ? "prismFront" : "prism1";
               break;
             case "shear":
@@ -811,6 +826,7 @@
         phase: "startup", facing, sharpened, fromY: p.y,
       };
       p.action = action;
+      p.prismLink = null;
       p.shearConfirm = null;
       if (id === "shrineFinish") {
         this.effect("shrine-tell", p, p.x, 45, action.startup, { facing, range: action.range });
@@ -927,14 +943,23 @@
       const nowActive = a.age + epsilon >= a.startup;
       a.phase = !nowActive ? "startup" : a.age < a.startup + a.active - epsilon ? "active" : "recovery";
       a.newlyActive = nowActive && lastAge < a.startup - epsilon;
-      if (a.plantStep && lastAge < a.startup - epsilon) {
+      if (a.id === "prism1" || a.id === "prism2") {
+        if (a.phase === "recovery" && lastAge < a.startup+a.active-epsilon) {
+          p.prismLink = { id: a.id, connected: a.connected, until: this.now + CONFIG.characters.gojo.basic.linkWindow };
+        }
+      }
+      if ((a.plantStep || a.stepDistance) && lastAge < a.startup - epsilon) {
         const other = this.players[1 - p.index];
-        const stride = a.stride * Math.max(0, Math.min(dt, a.startup - lastAge));
+        const progress = age => 1 - (1-Math.min(1,age/a.startup))**2;
+        const stride = a.stepDistance ? a.stepDistance * (progress(a.age)-progress(lastAge)) :
+          a.stride * Math.max(0, Math.min(dt, a.startup - lastAge));
         const gap = (other.x - p.x) * a.facing;
         const clearance = Math.abs(other.y - p.y) <= 63
           ? Math.max(0, gap - config.bodyGap - 12)
           : stride;
+        const previous = p.x;
         p.x = clamp(p.x + a.facing * Math.min(stride, clearance), config.minX, config.maxX);
+        if (a.stepDistance) a.stepTravel = (a.stepTravel ?? 0) + (p.x-previous)*a.facing;
       }
       if (!a.plantStep && a.stride && (a.dash ? a.phase === "active" && !a.crossed : a.phase !== "recovery")) {
         p.x = clamp(p.x + a.facing * a.stride * dt * (a.dash ? 1 : a.phase === "startup" ? 1 : .32), config.minX, config.maxX);
@@ -962,6 +987,7 @@
       const a = p.action;
       if (!a) return;
       if (a.newlyActive) {
+        if (a.id === "prism1" || a.id === "prism2") this.effect("gojo-trail", p, p.x, p.y+66, .12, { facing: a.facing, move: a.id });
         if (p.status.summon && a.damage && !a.super && !a.normalThrow && !a.dash) {
           const summon = p.status.summon;
           if (!summon.holdUntil && !summon.action && this.now >= summon.readyAt - epsilon) {
@@ -1008,7 +1034,7 @@
       if (a.dive) return target.y <= y + 88 && y - target.y <= 85;
       if (a.maxY !== undefined) return Math.abs(target.y - y) <= a.maxY;
       if (a.level === "overhead") return target.y <= y + 90 && y - target.y <= 112;
-      return target.y - y <= (a.id === "prism2" || a.id === "shear4" || a.id === "shear5" ? 125 : 74) &&
+      return target.y - y <= (a.id === "shear4" || a.id === "shear5" ? 125 : 74) &&
         y - target.y <= 86;
     }
 
@@ -1338,6 +1364,7 @@
             target.blockstun = 0;
             source.action = null;
             source.stun = Math.max(source.stun, CONFIG.guardRead.stagger);
+            source.prismLink = null;
             source.linkUntil = 0;
             source.buffer.clear();
             this.effect("parry", target, x, y, .32);
@@ -1395,6 +1422,7 @@
         target.blockstun = 0;
         target.action = null;
         target.shearConfirm = null;
+        target.prismLink = null;
         target.linkId = "";
         target.linkUntil = 0;
         if (m.grab) {
@@ -1443,10 +1471,7 @@
           const gap = source.x - target.x;
           target.x += Math.sign(gap) * Math.min(m.pullShort, Math.max(0, Math.abs(gap) - 52));
           target.vx = 0;
-          if (m.id === "prism2") {
-            this.effect("palm-draw", source, x, y, .21,
-              { x2: source.x + facing * Math.min(42, Math.abs(x-source.x)*.66), y2: source.y + 67, facing });
-          }
+
         }
         if (m.pull && !target.pulled) {
           target.pulled = true;
@@ -1499,7 +1524,8 @@
         source.status.blackFlashResult = "";
       }
 
-      if (m.id === "prism1" || m.id === "prismFront" || m.id === "prism3" ||
+      if (m.id === "prism3") this.effect("gojo-push", source, source.x + facing * 34, source.y + 68, .22, { facing });
+      if (m.id === "prism1" || m.id === "prism2" || m.id === "prismFront" || m.id === "prism3" ||
         m.id === "shear1" || m.id === "shear2" || m.id === "shearLate" || m.id === "shear3") {
         this.effect(source.id === "prism" ? "palm-contact" : "slash-contact",
           source, x, y, .14, { facing, move: m.id });
