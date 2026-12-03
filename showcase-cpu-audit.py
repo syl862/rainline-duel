@@ -10,6 +10,7 @@ def start(page, difficulty):
     page.locator('#player-one-roster [data-fighter="pulse"]').click()
     page.locator('#player-two-roster [data-fighter="shear"]').click()
     page.locator("#start-match").click()
+    page.keyboard.press("Enter")
     page.evaluate("()=>{__game.test.seed(730);__game.test.personality('aggressive')}")
     page.clock.run_for(1000)
 

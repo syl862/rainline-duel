@@ -45,7 +45,7 @@
     reverse: { minCE: 30, maxCE: 60, channel: 2, ratio: .6, stun: 2.5 },
     blackFlash: { window: .10, pulseWindow: .16, pre: .03, gap: .18, timeout: 3, chain: 5,
       regular: [1.5,.2,2.3], pulse: [1.6,.25,2.6] },
-    features: { dynamicDifficulty:true, introDialogue:true, moveTitles:true, adaptiveMusic:true, directionalSkills: true, rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
+    features: { guardSystem:true, dynamicDifficulty:true, introDialogue:true, moveTitles:true, adaptiveMusic:true, directionalSkills: true, rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
       skills: true, domain: true, train: true, water: true, lights: true, props: true, audio: true, entrances: true, ai: true, campaign: true, touch: true },
     skill: { cost: 15, cooldown: 1.2, limit: 2, lifetime: 7, markDelay: 1.8, radius: 61, offset: 145, bind: 1, damage: 18, wound: 3, bonus: 12, comboSpeed: .06, comboCap: 5, comboTimeout: 2.5 },
     domain: { intro: .6, duration: 5, pulse: 6, shear: 4, freeze: 2.5, shadowSpeed: .6, shadowInterval: 1, shadowDamage: 8, slashInterval: .4, slashDamage: 2, pull: 68 },
@@ -54,6 +54,10 @@
     campaign: { cars: 5, heal: .30, boss: 1.5, attack: 1.15, gain: 1.30, flash: 1.40, hp: .15, domain: 80 },
     input: { buffer: .10, coyote: .08, tapMax: .25 },
     hitstop: { light: 3/60, heavy: 6/60, blackFlash: 9/60, heavyDamage: 14, shake: 8, flashLife: .23 },
+    guard: { max:100, normal:8, direction:18, skill:22, projectile:12, regen:15, regenDelay:1, breakStun:1.2, breakDamage:1.2,
+      recover:40, protection:1.5, perfectWindow:.12, debounce:.35, punish:.6, reward:10, slow:.15, scale:.45,
+      retreatCost:15, retreatWidths:1.2, retreatTime:.2, retreatCooldown:1, throwStartup:.18, throwTech:.25,
+      aiPerfect:{easy:.10,normal:.25,hard:.45}, aiTech:{easy:.20,normal:.40,hard:.60}, aiTellMin:.10, aiTellMax:.16 },
     adaptation: { normal:2, easy:1, hard:1, decisive:.6, reaction:.08, frequency:.08, guard:.06, perfect:.05, direction:.05 },
     title: { normal:.8, domain:1 },
     music: { threshold:.25, fade:1, silence:.15 },
@@ -74,8 +78,8 @@
   };
 
   class TimeManager {
-    constructor() { this.hitstop = 0; this.cutIn = null; this.finish = 0; }
-    get timeScale() { return this.finish ? CONFIG.finish.scale : this.cutIn || this.hitstop > 0 ? 0 : 1; }
+    constructor() { this.hitstop = 0; this.cutIn = null; this.finish = 0; this.perfect = 0; this.perfectCarry = 0; }
+    get timeScale() { return this.finish ? CONFIG.finish.scale : this.cutIn || this.hitstop > 0 ? 0 : this.perfect>0 ? CONFIG.guard.scale : 1; }
   }
 
   class FxManager {
@@ -399,6 +403,7 @@
       this.resources = new ResourceSystem(this);
       this.env = this.showcase ? new EnvManager() : null;
       this.players = [player(this.ids[0], 0), player(this.ids[1], 1)];
+      if(this.enabled("guardSystem")) for(const p of this.players)p.guardMeter=CONFIG.guard.max;
       if (this.enabled("resources")) for (const p of this.players) {
         p.hp = p.maxHP = CONFIG.maxHP * CONFIG.hpScale;
         p.meter = CONFIG.initialCE;
@@ -467,6 +472,15 @@
         return;
       }
       const dt = config.step;
+      if(this.timing.perfect>0&&this.hitstop<=0){
+        this.timing.perfect=Math.max(0,this.timing.perfect-dt);
+        this.timing.perfectCarry+=CONFIG.guard.scale;
+        if(this.timing.perfectCarry<1){
+          for(const p of this.players)this.readInput(p,inputs[p.index]||empty);
+          return;
+        }
+        this.timing.perfectCarry-=1;
+      }
       this.now += dt;
       this.roundTicks++;
       this.time = Math.max(0, config.roundTime - this.roundTicks * dt);
@@ -534,6 +548,12 @@
     readInput(p, input) {
       const held = input.held || empty.held;
       const pressed = input.pressed || empty.pressed;
+      if(this.enabled("guardSystem") && pressed.has("guard")) {
+        const time=input.times?.get?.("guard")??input.times?.guard??this.now;
+        if(time-(p.lastGuardPress??-Infinity)>=CONFIG.guard.debounce-epsilon) p.perfectUntil=time+CONFIG.guard.perfectWindow;
+        else p.perfectUntil=0;
+        p.lastGuardPress=time;
+      }
       p.directions ??= {};
       for(const dir of directionKeys) if(held.has(dir)||pressed.has(dir)||input.recentDirections?.includes(dir)) p.directions[dir]=this.now;
       for (const key of ["up", "attack", "dash", "skill", "super", "grab"]) {
@@ -619,6 +639,15 @@
     updatePlayer(p) {
       const dt = config.step;
       const s = p.status;
+      if(this.enabled("guardSystem")) {
+        const g=CONFIG.guard;
+        if(p.guardBreakUntil && p.guardBreakUntil<=this.now){
+          p.guardBreakUntil=0;p.guardMeter=g.recover;p.guardProtectedUntil=this.now+g.protection;
+        }
+        else if(!p.guardBreakUntil&&!p.previous.has("guard")&&this.now-(p.lastGuardPressure??-Infinity)>=g.regenDelay){
+          p.guardMeter=Math.min(g.max,p.guardMeter+dt*g.regen);
+        }
+      }
       for (const key of ["stun", "blockstun", "rise", "wakeProtection"]) p[key] = Math.max(0, p[key] - dt);
       if (!p.wakeProtection) p.comboRecovering = false;
       if (p.knockdown > 0) {
@@ -671,7 +700,7 @@
       }
     }
     incapacitated(p) {
-      return p.hp <= epsilon || p.boundUntil > this.now || p.reverse || p.clutched || p.knockdown || p.rise || p.landDown || p.stun || p.status.exhausted || p.emptyPending && !p.action;
+      return p.hp <= epsilon || p.guardBreakUntil>this.now || p.guardEvadeUntil>this.now || p.boundUntil > this.now || p.reverse || p.clutched || p.knockdown || p.rise || p.landDown || p.stun || p.status.exhausted || p.emptyPending && !p.action;
     }
 
     clearKanpo() {
@@ -691,12 +720,16 @@
       };
       reset(this.timing, "hitstop", limits.hitstop, 0);
       reset(this.timing, "finish", limits.finish, 0);
+      reset(this.timing, "perfect", CONFIG.guard.slow, 0);
       if (this.cutIn) reset(this.cutIn, "duration", Math.max(...Object.values(superCutIns),CONFIG.domain.intro)+limits.domainGrace, CONFIG.domain.intro);
       for (const p of this.players) {
         if (p.reverse) reset(p.reverse,"until",this.now+limits.reverse,this.now);
         if (p.domain) reset(p.domain,"until",this.now+(CONFIG.domain[p.id]??CONFIG.domain.duration)+limits.domainGrace,this.now);
         reset(p,"knockdown",2,0);
         reset(p,"landDown",2,0);
+        reset(p,"guardBreakUntil",this.now+CONFIG.guard.breakStun,this.now);
+        reset(p,"perfectUntil",this.now+CONFIG.guard.perfectWindow+config.step,0);
+        reset(p,"guardEvadeUntil",this.now+CONFIG.guard.retreatTime,0);
         reset(p,"boundUntil",this.now+CONFIG.domain.freeze+limits.domainGrace,this.now);
       }
     }
@@ -735,6 +768,20 @@
           p.wakeGuardCrouching = p.wake.get("guard").down;
         }
         p.wake.clear();
+      }
+      if (this.enabled("guardSystem")&&!p.action&&!p.y&&h.has("guard")&&b.has("dash")){
+        const g=CONFIG.guard;
+        b.delete("dash");
+        if(p.guardMeter>=g.retreatCost&&this.now>=(p.retreatAt??0)){
+          p.guardMeter-=g.retreatCost;
+          p.retreatAt=this.now+g.retreatCooldown;
+          p.guardEvadeUntil=this.now+g.retreatTime;
+          p.blockstun=0;
+          p.retreatFrom=p.x;
+          p.retreatDirection=-p.facing;
+          this.emit("guard-retreat",p);
+          return;
+        }
       }
       if (p.blockstun) {
         p.guarding = h.has("guard") && !p.y;
@@ -959,7 +1006,7 @@
         (normal && p.status.armor ? 0.8 : 1) * (sharpened ? config.drawBonus.time : 1);
       const action = {
         ...m, id, inputKey, category:m.category ?? (inputKey==="skill"?"U":inputKey==="attack"&&!m.super&&!m.dash?"J":null), age: 0, startedAt: this.now,
-        startup: m.startup * speed, recovery: m.recovery * speed,
+        startup: this.enabled("guardSystem")&&m.normalThrow?CONFIG.guard.throwStartup:m.startup*speed, recovery: m.recovery * speed,
         damage: m.damage * (sharpened ? config.drawBonus.damage : 1),
         range: m.range + (sharpened ? config.drawBonus.range : 0),
         phase: "startup", facing, sharpened, fromY: p.y,
@@ -1078,6 +1125,11 @@
       if (Math.abs(p.vx) > 1) {
         p.x = clamp(p.x + p.vx * dt, config.minX, config.maxX);
         p.vx *= p.y ? 0.99 : 0.88;
+      }
+      if(p.guardEvadeUntil && p.retreatFrom!=null){
+        const g=CONFIG.guard,elapsed=Math.min(1,1-(p.guardEvadeUntil-this.now)/g.retreatTime);
+        p.x=clamp(p.retreatFrom+p.retreatDirection*CONFIG.moves.bodyWidths[p.id]*g.retreatWidths*(1-(1-elapsed)**2),config.minX,config.maxX);
+        if(elapsed===1)p.retreatFrom=null;
       }
       const a = p.action;
       if (!a) return;
@@ -1453,7 +1505,7 @@
         return;
       }
       const response = target.buffer.get("grab");
-      const validTech = response && response.time >= c.ends - config.throwTech - epsilon && response.time <= c.ends + epsilon;
+      const validTech = response && response.time >= c.ends - (this.enabled("guardSystem")?CONFIG.guard.throwTech:config.throwTech) - epsilon && response.time <= c.ends + epsilon;
       if (!validTech && this.now < c.ends - epsilon) return;
       source.clutched = target.clutched = false;
       this.clutch = null;
@@ -1491,10 +1543,11 @@
         p.action.phase !== "recovery" && !p.clutched;
       impact.sourceMeterLocked = !!this.activeSuper(impact.source);
       impact.targetMeterLocked = !!this.activeSuper(p);
-      if (!p.hp || p.comboFall || p.comboRecovering && p.wakeProtection > epsilon || !unavoidable && (this.invulnerable(p) || m.grab && !canThrow)) {
+      if (!p.hp || p.comboFall || p.comboRecovering && p.wakeProtection > epsilon || !unavoidable && (this.invulnerable(p) || p.guardEvadeUntil>this.now&&!m.projectile&&!m.line&&!m.super || m.grab && !canThrow)) {
         impact.result = "miss";
       } else if (!unavoidable && !m.grab && p.guarding &&
         (m.level === "mid" || m.level === "low" && p.crouching || m.level === "overhead" && !p.crouching)) {
+        impact.perfect=this.enabled("guardSystem")&&!m.super&&!m.domain&&p.perfectUntil>=this.now-epsilon;
         impact.result = "block";
       } else if (!unavoidable && !m.grab && !m.super && p.status.infinityReady &&
         this.infinityReady(p, p.crouching)) {
@@ -1504,13 +1557,41 @@
       }
     }
 
+    applyGuard({source,target,move:m,perfect}) {
+      const g=CONFIG.guard;
+      target.lastGuardPressure=this.now;
+      if(perfect) {
+        target.perfectUntil=0;
+        target.blockstun=0;
+        source.stun=Math.max(source.stun,g.punish);
+        source.action=null;
+        this.resources.gain(target,g.reward);
+        this.timing.perfect=g.slow;
+        this.timing.perfectCarry=0;
+        this.effect("parry",target,target.x,target.y+50,.24);
+        this.emit("perfect-guard",target,{target:source.index,move:m.id});
+        return;
+      }
+      const cost=m.projectile?g.projectile:m.skillDirection||m.category==="U"?g.skill:m.direction?g.direction:g.normal;
+      target.guardMeter=Math.max(target.guardProtectedUntil>this.now?1:0,target.guardMeter-cost);
+      if(target.guardMeter===0){
+        target.guardBreakUntil=this.now+g.breakStun;
+        target.stun=Math.max(target.stun,g.breakStun);
+        target.guarding=false;
+        target.buffer.clear();
+        this.emit("guard-break",target,{target:source.index});
+        this.effect("hit",target,target.x,target.y+50,.32);
+      }
+    }
+
     applyImpact(impact) {
       const { source, target, move: m, action, facing, result } = impact;
       if (result === "miss" || target.comboFall) return;
       const x = target.x, y = target.y + 50;
       if (result === "block") {
+        if(this.enabled("guardSystem"))this.applyGuard(impact);
         const basic = action?.inputKey === "attack" && m.id.startsWith(source.id) &&
-          /(?:1|2|3|Front|Low|Air|Late)$/.test(m.id);
+          /(?:1|2|3|Front|Low|Air|Late|DirForward|DirDown|DirUp)$/.test(m.id);
         if (!basic) target.guardRead = null;
         if (CONFIG.features.kanpo && !this.lastTrain && basic) {
           const read = target.guardRead;
@@ -1530,6 +1611,7 @@
           }
           target.guardRead = { move: m.id, count, until: this.now + CONFIG.guardRead.memory };
         }
+        if(impact.perfect||target.guardBreakUntil>this.now)return;
         target.blockstun = Math.max(target.blockstun, m.super ? .23 : .15);
         this.push(source, target, facing, m.line === "horizontal" ? 0 : 29);
         this.hitstop = Math.max(this.hitstop, .025);
@@ -1554,7 +1636,7 @@
         }
         source.clutched = target.clutched = true;
         source.vx = target.vx = 0;
-        this.clutch = { source, target, move: m, facing, ends: this.now + config.throwTech };
+        this.clutch = { source, target, move: m, facing, ends: this.now + (this.enabled("guardSystem")?CONFIG.guard.throwTech:config.throwTech) };
         this.emit("throw-hold", source, { target: target.index, x, y });
         return;
       }
@@ -1731,6 +1813,10 @@
         }
       }
       target.flashChain = 0;
+      if(this.enabled("guardSystem")){
+        target.lastGuardPressure=this.now;
+        if(target.guardBreakUntil>this.now)amount*=CONFIG.guard.breakDamage;
+      }
       const loss = Math.min(target.hp, Math.max(0, Math.round(amount * 10) / 10));
       target.hp = Math.max(0, target.hp - loss);
       if (loss > 0) {
@@ -1934,6 +2020,7 @@
     finishRound(winner, reason) {
       this.winner = winner;
       this.clearKanpo();
+      this.timing.perfect=0;
       this.hitstop = 0;
       this.cutIn = null;
       if (winner !== null && this.enabled("entrances")) this.say(this.players[winner], 2, CONFIG.finish.final);

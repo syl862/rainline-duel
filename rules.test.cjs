@@ -1139,3 +1139,55 @@ test("adaptive difficulty is bounded and changes only at round boundaries",()=>{
   assert.equal(hard.adaptation,1);
   assert.equal(new CPU("normal").adaptation,0);
 });
+
+test("guard system distinguishes perfect timing, repeat lockout and ordinary block drain",()=>{
+  const m=new Match(["pulse","edge"],{showcase:true});
+  m.entrance=0;
+  const [a,b]=m.players;
+  const attack={...moves.pulse1,id:"pulse1",inputKey:"attack"};
+  const block=()=>{
+    b.guarding=true;
+    const impact={source:a,target:b,move:attack,action:attack,facing:1};
+    m.prepareImpact(impact);
+    m.applyImpact(impact);
+  };
+  m.now=1;
+  m.readInput(b,input("guard","guard"));
+  m.now+=.11;
+  const before=b.meter;
+  block();
+  assert.equal(b.guardMeter,100);
+  assert.equal(b.meter,before+10);
+  assert.equal(a.stun,.6);
+  m.now+=.04;
+  m.readInput(b,input("guard","guard"));
+  m.now+=.10;
+  block();
+  assert.equal(b.guardMeter,92);
+  m.now+=.50;
+  m.readInput(b,input("guard","guard"));
+  m.now+=.13;
+  block();
+  assert.equal(b.guardMeter,84);
+});
+
+
+test("guard break restores 40 guard and prevents another break during protection",()=>{
+  const m=new Match(["pulse","edge"],{showcase:true});
+  m.entrance=0;
+  const [a,b]=m.players;
+  b.guardMeter=8;
+  m.applyGuard({source:a,target:b,move:moves.pulse1,perfect:false});
+  assert.equal(b.guardMeter,0);
+  assert.equal(b.guardBreakUntil,1.2);
+  m.now=1.2;
+  m.updatePlayer(b);
+  assert.equal(b.guardMeter,40);
+  assert.equal(b.guardProtectedUntil,2.7);
+  for(let i=0;i<5;i++)m.applyGuard({source:a,target:b,move:moves.pulse1,perfect:false});
+  assert.equal(b.guardMeter,1);
+  assert.equal(b.guardBreakUntil,0);
+  m.now=3;
+  m.updatePlayer(b);
+  assert.ok(b.guardMeter>1);
+});

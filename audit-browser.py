@@ -13,6 +13,7 @@ with sync_playwright() as pw:
     page.goto(URL)
     page.locator("#cpu-mode").click()
     page.locator("#start-match").click()
+    page.keyboard.press("Enter")
     page.wait_for_function("window.__game?.snapshot().now > 0")
     state = lambda: page.evaluate("__game.snapshot()")
     before = state()
@@ -36,7 +37,7 @@ with sync_playwright() as pw:
         assert not errors
 
 
-    assert resumed["build"] == "dirskills1"
+    assert resumed["build"] == "guard1"
     assert set(resumed["roster"]) == {"pulse","prism","shear","edge"}
     page.keyboard.press("F3")
     page.locator("#debug-panel").wait_for(state="hidden")
@@ -52,6 +53,7 @@ with sync_playwright() as pw:
         page.locator(f'#player-one-roster [data-fighter="{player}"]').click()
         page.locator(f'#player-two-roster [data-fighter="{fighter}"]').click()
         page.locator("#start-match").click()
+        page.keyboard.press("Enter")
         page.evaluate("p => {__game.test.personality(p);__game.test.seed(730)}", personality)
         page.wait_for_function("__game.snapshot().now > 0")
     def collect(seconds, attacking=False):
@@ -105,8 +107,10 @@ with sync_playwright() as pw:
         page.goto(URL)
         page.locator("#train-mode").click()
         page.locator("#start-match").click()
+        page.keyboard.press("Enter")
         cars = []
         for car in range(1,6):
+            if car==5: page.keyboard.press("Enter")
             page.wait_for_function("__game.snapshot().now > .1")
             hp = state()["players"][1]["maxHP"]
             assert hp == (375 if car == 5 else 250)
@@ -133,6 +137,7 @@ with sync_playwright() as pw:
             page.locator("#local-mode").click()
             page.locator('#player-one-roster [data-fighter="pulse"]').click()
             page.locator("#start-match").click()
+            page.keyboard.press("Enter")
             page.clock.run_for(950)
             page.keyboard.down("ShiftRight")
             for repeat in range(3):

@@ -20,6 +20,7 @@ with sync_playwright() as pw:
     page.locator('#player-one-roster [data-fighter="prism"]').click()
     page.locator('#player-two-roster [data-fighter="pulse"]').click()
     page.locator("#start-match").click()
+    page.keyboard.press("Enter")
     state=lambda:page.evaluate("__game.snapshot()")
     page.clock.run_for(1000)
     samples=[]

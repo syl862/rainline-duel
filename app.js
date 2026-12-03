@@ -155,6 +155,7 @@
   function clearInput() {
     for (const p of match?.players ?? []) {
       p.ceHeldAt = null;
+      p.perfectUntil=0;
       p.directions = {};
       p.ceHoldNotice = false;
       p.buffer.clear();
@@ -223,6 +224,7 @@
         '<div class="nameplate"><span><span class="side" id="side-' + side + '"></span> ' +
         '<span id="name-' + side + '"></span></span><span class="hp-text" id="hp-text-' + side + '"></span></div>' +
         '<div class="gauge" id="hp-' + side + '" role="meter" aria-label="生命" aria-valuemin="0"><div class="fill"></div></div>' +
+        '<meter id="guard-meter-' + side + '" class="guard-meter" max="100" aria-label="防御" hidden></meter>' +
         '<small class="resource-label">体力</small><div class="gauge energy" id="energy-' + side + '" role="meter" aria-label="咒力" aria-valuemin="0" aria-valuemax="100"><div class="fill"></div></div>' +
         '<p class="status" id="status-' + side + '"></p></div></div>';
     }
@@ -253,6 +255,7 @@
   function statusText(player) {
     const status = player.status ?? {};
     const pieces = [];
+    if(player.guardNotice?.until>match.now)pieces.push(player.guardNotice.label);
     if (player.ceNotice?.until > match.now) pieces.push(player.ceNotice.text);
     if (player.flashChain) pieces.push("黑闪 ×" + player.flashChain);
     if (player.wounds) pieces.push("裂伤 " + player.wounds);
@@ -299,6 +302,9 @@
       byId("wins-" + side).setAttribute("aria-label", sideName(side) + " 赢 " + wins + " 回合");
       setText(byId("hp-text-" + side), Math.max(0, Math.ceil(player.hp)) + " / " + player.maxHP);
       setGauge("hp-" + side, player.hp, player.maxHP);
+      const guard=byId("guard-meter-"+side);
+      guard.hidden=!match.enabled("guardSystem")||player.guardMeter===Fight.CONFIG.guard.max;
+      guard.value=player.guardMeter??100;
       const energy = setGauge("energy-" + side, player.energy, 100);
       energy.classList.toggle("low", player.energy < 25);
       energy.classList.toggle("flash", !!player.status?.energyFlash);
@@ -695,7 +701,9 @@
     if (!sound || !events.length) return;
     const cue = Fight.CONFIG.features.audio && events.find(event => ["train-warning","train-pass","reverse-start","reverse-heal","reverse-break","gamble","ce-full"].includes(event.type));
     if (cue) playTone(({ "train-warning": 520, "train-pass": 49, "reverse-start": 235, "reverse-heal": 660, "reverse-break": 92, gamble: 310, "ce-full": 780 })[cue.type], .25, .055, "triangle");
-    if (events.some(event => event.type === "super-release")) playTone(68, 0.24, 0.105, "triangle");
+    if (events.some(event => event.type === "perfect-guard")) playTone(720,.16,.06,"triangle");
+    else if (events.some(event => event.type === "guard-break")) playTone(99,.22,.065,"sawtooth");
+    else if (events.some(event => event.type === "super-release")) playTone(68, 0.24, 0.105, "triangle");
     else if (events.some(event => event.type === "super")) playTone(181, 0.34, 0.045, "triangle");
     else if (events.some(event => event.type === "black-flash")) playTone(54, 0.21, 0.10, "triangle");
     else if (events.some(event => event.type === "counter-cut")) playTone(62, .15, .095, "triangle");
@@ -719,16 +727,16 @@
   let lastFrame;
   let finishAccumulator = 0;
 
-  const build = "adaptive1";
+  const build = "guard1";
   let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
   const trace = [];
   function snapshot() {
     return { build, screen, phase: match?.phase, paused, intro:conversation&&{...conversation}, moveTitle:moveTitle&&{...moveTitle}, audio:{activeVoices:audioManager.activeVoices?.size??0, domain:audioManager.domain, tense:audioManager.tense, muted:audioManager.muted, music}, timeScale: paused || screen !== "fight" ? 1 : match?.timing.timeScale ?? 1, now: match?.now, time: match?.time, wins: match?.wins.slice(),
       roster: fighterIds.slice(), fps:Math.round(1/averageFrame), quality, distance: match && Math.abs(match.players[0].x-match.players[1].x),
       players: match?.players.map(p=>({id:p.id,x:p.x,y:p.y,hp:p.hp,maxHP:p.maxHP,ce:p.meter,
-        facing:p.facing,state:p.reverse?"reverse":p.stun?"stun":p.pose,stun:p.stun,guard:!!p.guarding,
+        facing:p.facing,state:p.reverse?"reverse":p.stun?"stun":p.pose,stun:p.stun,guard:!!p.guarding,guardMeter:p.guardMeter,guardBreakUntil:p.guardBreakUntil,guardEvadeUntil:p.guardEvadeUntil,perfectUntil:p.perfectUntil,
         action:p.action?.id,actionAge:p.action?.age,actionPhase:p.action?.phase,lockedFacing:p.action?.facing,skillCooldown:Math.max(0,p.abilityAt-match.now)})),
-      ai: cpu && { ...(debug?{d:cpu.adaptation,tuning:cpu.tuning}:{}), personality:cpu.personality,decision:cpu.decision,reason:cpu.rejection,next:cpu.nextDecision },
+      ai: cpu && { ...(debug?{d:cpu.adaptation,tuning:cpu.tuning,perfectAttempts:cpu.perfectAttempts??0}:{}), personality:cpu.personality,decision:cpu.decision,reason:cpu.rejection,next:cpu.nextDecision },
       events: trace.map(e=>({...e})),
       cpuActions:trace.filter(e=>e.type==="action"&&e.player===1).length };
   }
@@ -784,6 +792,9 @@
         for (const event of match.events) if(event.type==="ce-denied") {
           const p=match.players[event.player];
           p.ceNotice={ text:event.reason==="hp"?"血量过低":"咒力不足", until: match.now+1 };
+        }
+        for(const event of match.events)if(event.type==="perfect-guard"||event.type==="guard-break"){
+          match.players[event.player].guardNotice={label:event.type==="perfect-guard"?"完美":"破防",until:match.now+.85};
         }
         titleEvents(match.events);
         playCombatSound(match.events);

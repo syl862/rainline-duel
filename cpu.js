@@ -37,6 +37,8 @@
 
     read(match,index=1) {
       const intent=this.standardIntent(match,index);
+      const defense=this.guardIntent(match,index,intent);
+      if(defense)return defense;
       const basic=match.enabled("directionalAttacks"), skills=match.enabled("skills")&&match.enabled("directionalSkills");
       if (!match.enabled("ai") || (!basic&&!skills) || match.phase!=="fight") return intent;
       if(this.decision!=="vary attack") intent.neutralDirection=true;
@@ -90,6 +92,46 @@
       this.decision="directional "+choice;
       return {pressed,held:new Set([key])};
     }
+    guardIntent(match,index,intent) {
+      if(!match.enabled("ai")||!match.enabled("guardSystem")||match.phase!=="fight")return null;
+      const me=match.players[index], opponent=match.players[1-index], now=match.now, g=Fight.CONFIG.guard;
+      if(this.guardPlayer!==me){
+        this.guardPlayer=me;this.guardTell=null;this.perfectHeldUntil=0;this.perfectAttempts=0;
+      }
+      if(me.y||me.action||match.incapacitated(me))return null;
+      const action=opponent.action;
+      const guarded=me.blockstun>0||intent.held.has("guard");
+      if(guarded&&me.guardMeter<40&&me.guardMeter>=g.retreatCost&&now>=(me.retreatAt??0)){
+        this.decision="guard retreat";
+        return {held:new Set(["guard"]),pressed:new Set(["dash"])};
+      }
+      if(this.perfectHeldUntil>now){
+        return {held:new Set(this.perfectLow?["guard","down"]:["guard"]),pressed:new Set()};
+      }
+      if(action?.phase!=="startup"||!action.damage||action.grab||action.super)return null;
+      const lead=Fight.config.step;
+      const left=action.startup-action.age;
+      const reach={...action,range:action.range+(action.stepDistance??0)};
+      if(left<g.aiTellMin-.000001||!match.inRange(opponent.x,opponent.y,action.facing,reach,me))return null;
+      if(this.guardTell?.action!==action){
+        this.guardTell={action,attempt:this.random()<this.chance(g.aiPerfect[this.difficulty]+this.tuning.perfect)};
+      }
+      if(this.guardTell.attempt&&now-(me.lastGuardPress??-Infinity)>=g.debounce){
+        const maxLead=Math.min(g.aiTellMax,g.perfectWindow-lead);
+        if(left>maxLead+.000001){
+          this.decision="read guard tell";
+          return {held:new Set(),pressed:new Set()};
+        }
+        this.guardTell.attempt=false;
+        this.perfectAttempts++;
+        this.perfectHeldUntil=now+left+.07;
+        this.perfectLow=action.level==="low";
+        this.decision="perfect guard";
+        return {held:new Set(this.perfectLow?["guard","down"]:["guard"]),pressed:new Set(["guard"])};
+      }
+      return null;
+    }
+
     standardIntent(match,index=1) {
       const intent=this.choose(match,index);
       if(!match.enabled('ai') || match.phase!=='fight') return intent;
@@ -218,7 +260,7 @@
         if(this.clutch!==match.clutch) {
           this.clutch=match.clutch;
           this.techAt=now+(this.normal?.06:.10);
-          this.tech=this.random()<(this.normal?.62:.23);
+          this.tech=this.random()<(match.enabled("guardSystem")?Fight.CONFIG.guard.aiTech[this.difficulty]:this.normal?.62:.23);
         }
         if(this.tech&&now>=this.techAt) {
           pressed.add('grab');

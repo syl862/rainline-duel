@@ -122,3 +122,60 @@ with sync_playwright() as pw:
         page.locator("#overlay-actions button").first.click()
         assert snapshot(page)["ai"]["d"]==0
         print(json.dumps({"adaptiveLosses":ds,"restart":0}),flush=True)
+
+    if snapshot(page)["build"] in ("guard1","lesson1"):
+        start(page,"local","pulse","edge")
+        page.keyboard.press("Enter")
+        page.clock.run_for(950)
+        page.evaluate("()=>{__game.test.place(0,{x:500,y:0});__game.test.place(1,{x:552,y:0})}")
+        page.keyboard.press("KeyN")
+        page.clock.run_for(25)
+        page.keyboard.down("KeyI")
+        page.clock.run_for(160)
+        first=snapshot(page)
+        assert any(e["type"]=="perfect-guard" and e["player"]==0 for e in first["events"]),first
+        assert first["players"][0]["guardMeter"]==100
+        assert first["players"][0]["ce"]==30
+        page.clock.run_for(560)
+        page.keyboard.press("KeyK")
+        page.clock.run_for(175)
+        retreat=snapshot(page)
+        assert any(e["type"]=="guard-retreat" and e["player"]==0 for e in retreat["events"]),retreat
+        assert retreat["players"][0]["guardMeter"]==85
+        page.keyboard.up("KeyI")
+        assert not errors,errors
+        print(json.dumps({"perfectGuard":"pass","retreatMeter":85,"retreatX":retreat["players"][0]["x"]}),flush=True)
+    if snapshot(page)["build"] in ("guard1","lesson1"):
+        for flag in ("dynamicDifficulty","guardSystem"):
+            page.goto(URL)
+            fixed_clock(page)
+            page.evaluate("flag=>Fight.CONFIG.features[flag]=false",flag)
+            page.locator("#cpu-mode").click()
+            page.locator("#start-match").click()
+            page.keyboard.press("Enter")
+            assert finish(page)==[2,0]
+            print(json.dumps({"disabled":flag,"score":[2,0]}),flush=True)
+        for mode in ("pressure","hold"):
+            start(page,"cpu","prism","edge")
+            page.keyboard.press("Enter")
+            page.clock.run_for(905)
+            page.evaluate("(gap)=>{__game.test.seed(42);__game.test.personality('careful');__game.test.place(0,{x:470,y:0});__game.test.place(1,{x:470+gap,y:0})}",160 if mode=="pressure" else 105)
+            events={}
+            for _ in range(200):
+                s=snapshot(page)
+                if s["phase"]!="fight":break
+                key="KeyD" if s["players"][0]["x"]<s["players"][1]["x"] else "KeyA"
+                if mode=="pressure":
+                    page.keyboard.down(key)
+                    page.keyboard.press("KeyJ")
+                    page.keyboard.up(key)
+                else:page.keyboard.down("KeyI")
+                page.clock.run_for(100)
+                for event in snapshot(page)["events"]:
+                    events[(event["at"],event["type"],event.get("player"),event.get("move"))]=event
+            page.keyboard.up("KeyI")
+            perfect=sum(e["type"]=="perfect-guard" and e["player"]==1 for e in events.values())
+            breaks=sum(e["type"]=="guard-break" and e["player"]==0 for e in events.values())
+            print(json.dumps({"scenario":mode,"perfectCPU":perfect,"perfectAttempts":snapshot(page)["ai"]["perfectAttempts"],"playerBreaks":breaks}),flush=True)
+            assert perfect>=1 if mode=="pressure" else breaks>=1
+        assert not errors,errors
