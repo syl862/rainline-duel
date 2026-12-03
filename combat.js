@@ -45,7 +45,7 @@
     reverse: { minCE: 30, maxCE: 60, channel: 2, ratio: .6, stun: 2.5 },
     blackFlash: { window: .10, pulseWindow: .16, pre: .03, gap: .18, timeout: 3, chain: 5,
       regular: [1.5,.2,2.3], pulse: [1.6,.25,2.6] },
-    features: { introDialogue:true, moveTitles:true, adaptiveMusic:true, directionalSkills: true, rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
+    features: { dynamicDifficulty:true, introDialogue:true, moveTitles:true, adaptiveMusic:true, directionalSkills: true, rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
       skills: true, domain: true, train: true, water: true, lights: true, props: true, audio: true, entrances: true, ai: true, campaign: true, touch: true },
     skill: { cost: 15, cooldown: 1.2, limit: 2, lifetime: 7, markDelay: 1.8, radius: 61, offset: 145, bind: 1, damage: 18, wound: 3, bonus: 12, comboSpeed: .06, comboCap: 5, comboTimeout: 2.5 },
     domain: { intro: .6, duration: 5, pulse: 6, shear: 4, freeze: 2.5, shadowSpeed: .6, shadowInterval: 1, shadowDamage: 8, slashInterval: .4, slashDamage: 2, pull: 68 },
@@ -54,6 +54,7 @@
     campaign: { cars: 5, heal: .30, boss: 1.5, attack: 1.15, gain: 1.30, flash: 1.40, hp: .15, domain: 80 },
     input: { buffer: .10, coyote: .08, tapMax: .25 },
     hitstop: { light: 3/60, heavy: 6/60, blackFlash: 9/60, heavyDamage: 14, shake: 8, flashLife: .23 },
+    adaptation: { normal:2, easy:1, hard:1, decisive:.6, reaction:.08, frequency:.08, guard:.06, perfect:.05, direction:.05 },
     title: { normal:.8, domain:1 },
     music: { threshold:.25, fade:1, silence:.15 },
     dialogue: { duration:3.2, glyph:.04, pairs:{

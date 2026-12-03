@@ -423,6 +423,10 @@
   }
 
   function finishRound() {
+    if(mode==="cpu"&&cpu.adaptedRound!==match.players[0]){
+      cpu.adaptedRound=match.players[0];
+      cpu.updateDifficulty(match.winner,match.players[0].hp/match.players[0].maxHP);
+    }
     clearInput();
     const tied = match.winner == null;
     const victor = tied ? "" : sideName(match.winner) + " " + Fight.fighters[match.players[match.winner].id].name;
@@ -715,7 +719,7 @@
   let lastFrame;
   let finishAccumulator = 0;
 
-  const build = "intro1";
+  const build = "adaptive1";
   let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
   const trace = [];
   function snapshot() {
@@ -724,7 +728,7 @@
       players: match?.players.map(p=>({id:p.id,x:p.x,y:p.y,hp:p.hp,maxHP:p.maxHP,ce:p.meter,
         facing:p.facing,state:p.reverse?"reverse":p.stun?"stun":p.pose,stun:p.stun,guard:!!p.guarding,
         action:p.action?.id,actionAge:p.action?.age,actionPhase:p.action?.phase,lockedFacing:p.action?.facing,skillCooldown:Math.max(0,p.abilityAt-match.now)})),
-      ai: cpu && { personality:cpu.personality,decision:cpu.decision,reason:cpu.rejection,next:cpu.nextDecision },
+      ai: cpu && { ...(debug?{d:cpu.adaptation,tuning:cpu.tuning}:{}), personality:cpu.personality,decision:cpu.decision,reason:cpu.rejection,next:cpu.nextDecision },
       events: trace.map(e=>({...e})),
       cpuActions:trace.filter(e=>e.type==="action"&&e.player===1).length };
   }

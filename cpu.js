@@ -6,6 +6,7 @@
     constructor(difficulty='normal') {
       this.normal=difficulty!=='easy';
       this.difficulty=difficulty;
+      this.adaptation=0;
       this.seed=this.normal?8671:4951;
       this.player=null;
       this.history=[];
@@ -16,6 +17,18 @@
       this.threat=null;
       this.flash=null;
     }
+
+    updateDifficulty(winner, health) {
+      if(!Fight.CONFIG.features.dynamicDifficulty)return;
+      const r=Fight.CONFIG.adaptation, limit=r[this.difficulty];
+      const change=winner===1?-1:winner===0&&health>r.decisive?1:0;
+      this.adaptation=Math.max(-limit,Math.min(limit,this.adaptation+change));
+    }
+    get tuning() {
+      const r=Fight.CONFIG.adaptation, d=this.adaptation;
+      return {reaction:1-r.reaction*d,frequency:1+r.frequency*d,guard:r.guard*d,perfect:r.perfect*d,direction:r.direction*d};
+    }
+    chance(n) { return Math.max(0,Math.min(1,n)); }
 
     random() {
       this.seed=(1664525*this.seed+1013904223)>>>0;
@@ -58,7 +71,7 @@
       const r=Fight.CONFIG.moves;
       const eligible=dir=>now>=(this.directionWhiffs[me.id+Fight.attackVariants[dir]]??0);
       let choice;
-      const budget=this.directionMoves+1<=Math.max(1,(this.totalMoves+1)*r.aiShare[this.difficulty]+.5);
+      const budget=this.directionMoves+1<=Math.max(1,(this.totalMoves+1)*this.chance(r.aiShare[this.difficulty]+this.tuning.direction)+.5);
       if(foe.y>=18&&foe.y<=145&&gap<=Fight.moves[me.id+"DirUp"].range&&!this.airOpportunity&&eligible("UP")) {
         choice="UP";this.airOpportunity=true;
       } else if(budget) {
@@ -122,7 +135,7 @@
       const action=foe.action;
       const threatens=action?.damage&&action.phase==='startup'&&Math.abs(me.y-foe.y)<70&&
         match.inRange(foe.x,foe.y,action.facing,action,me);
-      if(threatens && this.threat?.respond && now-this.threat.seen>=this.reaction) {
+      if(threatens && this.threat?.respond && now-this.threat.seen>=this.reaction*this.tuning.reaction) {
         this.decision='defend';
         return {held:new Set(action.level==='low'?['guard','down']:['guard']),pressed:new Set()};
       }
@@ -179,7 +192,7 @@
         match.inRange(summon.x,0,summonAttack.facing,summonAttack,me);
       const source=missile||line||(allyThreat?summonAttack:null)||(incoming?startup:null);
       if(source!==(this.threat?.source||null)) {
-        this.threat=source?{source,seen:now,respond:this.random()<(this.normal?.84:.36)}:null;
+        this.threat=source?{source,seen:now,respond:this.random()<this.chance((this.normal?.84:.36)+this.tuning.guard)}:null;
       }
       const ai=match.enabled('ai')&&Fight.CONFIG.ai;
       if(ai&&this.reaction==null) {
@@ -191,7 +204,7 @@
         this.history.push(opponent.y?'jump':opponent.action.inputKey==='skill'?'skill':'strike');
         if(this.history.length>ai.history)this.history.shift();
       }
-      const reaction=ai?this.reaction:this.normal?.075:.22;
+      const reaction=(ai?this.reaction:this.normal?.075:.22)*this.tuning.reaction;
       if(this.threat?.respond&&!me.action&&now-this.threat.seen>=reaction) {
         if(source.grab) {
           if(!this.threat.jumped&&!me.y) pressed.add('up');
@@ -271,7 +284,7 @@
       }
       if(!pressed.size&&now>=this.nextDecision) {
         const rate=this.random(), range=(ranges[me.id]||80)+(ai&&this.personality==="careful"?30:0);
-        this.nextDecision=now+(this.normal?.15+this.random()*.21:.27+this.random()*.32);
+        this.nextDecision=now+(this.normal?.15+this.random()*.21:.27+this.random()*.32)/this.tuning.frequency;
         this.direction=gap>range-14?forward:null;
         this.crouch=false;
         if(!me.action&&((me.meter>=100&&rate<.55)||(me.status.fieldPulses===2&&gap<410&&rate<.78))) {

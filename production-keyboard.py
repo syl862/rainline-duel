@@ -104,3 +104,21 @@ with sync_playwright() as pw:
     assert node_max<=18,node_max
     assert not errors,errors
     print(json.dumps({"audioTransitions":50,"maxTransientVoices":node_max,"musicOff":True}),flush=True)
+
+    if hasattr(page,"clock") and snapshot(page).get("build")!="intro1":
+        start(page,"cpu","pulse","edge")
+        page.keyboard.press("Enter")
+        page.clock.run_for(950)
+        ds=[snapshot(page)["ai"]["d"]]
+        for r in range(2):
+            page.evaluate("__game.test.setHealth(0,0)")
+            page.clock.run_for(1350)
+            ds.append(snapshot(page)["ai"]["d"])
+            if r==0:
+                page.locator("#overlay-actions button").first.click()
+                page.clock.run_for(950)
+                assert snapshot(page)["ai"]["d"]==-1
+        assert ds==[0,-1,-2],ds
+        page.locator("#overlay-actions button").first.click()
+        assert snapshot(page)["ai"]["d"]==0
+        print(json.dumps({"adaptiveLosses":ds,"restart":0}),flush=True)

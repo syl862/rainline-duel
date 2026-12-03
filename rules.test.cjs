@@ -1121,3 +1121,21 @@ test("direction skills enforce independent cooldowns and a shared lock",()=>{
   assert.equal(m.directionalSkillReady(p,"pulseSkillUp"),true);
   assert.equal(m.directionalSkillReady(p,"pulseSkillDown"),false);
 });
+
+test("adaptive difficulty is bounded and changes only at round boundaries",()=>{
+  const cpu=new CPU("normal");
+  assert.equal(cpu.adaptation,0);
+  cpu.updateDifficulty(1,.9);
+  cpu.updateDifficulty(1,.9);
+  cpu.updateDifficulty(1,.9);
+  assert.equal(cpu.adaptation,-2);
+  assert.equal(cpu.tuning.reaction,1.16);
+  cpu.updateDifficulty(0,.6);
+  assert.equal(cpu.adaptation,-2);
+  cpu.updateDifficulty(0,.61);
+  assert.equal(cpu.adaptation,-1);
+  const hard=new CPU("hard");
+  hard.updateDifficulty(0,.8);hard.updateDifficulty(0,.8);
+  assert.equal(hard.adaptation,1);
+  assert.equal(new CPU("normal").adaptation,0);
+});
