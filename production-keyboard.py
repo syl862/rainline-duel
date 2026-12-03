@@ -25,6 +25,7 @@ def start(page, mode, a, b):
     page.clock.run_for(60)
 
 def finish(page):
+    terminal=False
     for round_index in range(2):
         page.clock.run_for(950)
         page.evaluate("()=>{__game.test.place(0,{x:500,y:0});__game.test.place(1,{x:552,y:0});__game.test.setHealth(1,1)}")
@@ -33,11 +34,15 @@ def finish(page):
             page.evaluate("()=>{const id=__game.snapshot().players[0].id;__game.test.place(0,{x:500,y:0});__game.test.place(1,{x:id==='pulse'?556:600,y:0})}")
             page.keyboard.press("KeyJ")
             page.clock.run_for(145)
+            title=snapshot(page)["moveTitle"]
+            terminal=terminal or (title is not None and title["kind"]=="finish")
         page.clock.run_for(1350)
         assert snapshot(page)["wins"][0]==round_index+1,snapshot(page)
         if round_index==0:
             page.locator("#overlay-actions button").first.click()
             assert not snapshot(page)["intro"]
+    if page.evaluate("Fight.CONFIG.features.moveTitles"):
+        assert terminal, "The final KO did not show its move title"
     return snapshot(page)["wins"]
 
 with sync_playwright() as pw:
@@ -45,6 +50,7 @@ with sync_playwright() as pw:
     page=browser.new_page(viewport={"width":1050,"height":680})
     errors=[]
     page.on("pageerror",lambda err:errors.append(str(err)))
+    page.on("console",lambda msg:errors.append(msg.text) if msg.type=="error" else None)
     for a in ROSTER:
         for b in ROSTER:
             start(page,"local",a,b)
@@ -64,6 +70,24 @@ with sync_playwright() as pw:
             assert snapshot(page)["intro"] is None
             assert snapshot(page)["players"][0]["action"] is None
     print(json.dumps({"introPairs":16,"pauseAndSkip":True}),flush=True)
+    start(page,"local","pulse","edge")
+    page.keyboard.press("Enter")
+    page.clock.run_for(960)
+    for chain in range(1,6):
+        page.evaluate("()=>{__game.test.place(0,{x:470,y:0});__game.test.place(1,{x:530,y:0})}")
+        page.keyboard.down("KeyD")
+        page.keyboard.press("KeyJ")
+        page.keyboard.up("KeyD")
+        page.clock.run_for(235)
+        page.keyboard.press("KeyJ")
+        page.clock.run_for(72)
+        s=snapshot(page)
+        assert [e["chain"] for e in s["events"] if e["type"]=="black-flash"][-1]==chain
+        assert (s["moveTitle"] is not None)==(chain in (3,5))
+        if chain in (3,5):
+            assert s["moveTitle"]["kind"]=="flash"
+        page.clock.run_for(900)
+    print(json.dumps({"blackFlashTitles":[3,5]}),flush=True)
     for a,b in zip(ROSTER,ROSTER[1:]+ROSTER[:1]):
         start(page,"cpu",a,b)
         page.keyboard.press("Enter")
@@ -74,7 +98,9 @@ with sync_playwright() as pw:
         assert snapshot(page)["moveTitle"]["kind"]=="domain",snapshot(page)
         page.clock.run_for(750)
         print(json.dumps({"player":a,"cpu":b,"score":finish(page),"terminalTitle":snapshot(page)["moveTitle"]}),flush=True)
-    for flag in ("introDialogue","moveTitles","adaptiveMusic","all"):
+    for flag in ("introDialogue","moveTitles","adaptiveMusic","training","all"):
+        if not page.evaluate("(flag)=>flag==='all'||flag in Fight.CONFIG.features",flag):
+            continue
         page.goto(URL)
         fixed_clock(page)
         page.evaluate("flag=>{for(const key of Object.keys(Fight.CONFIG.features))if(key===flag||flag==='all')Fight.CONFIG.features[key]=false}",flag)

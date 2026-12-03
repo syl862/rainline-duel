@@ -87,6 +87,14 @@ python -m playwright install chromium --only-shell
 npm test
 ```
 
+## 防御与教学
+
+按 I 防御。在受击前点按 I 有机会完美格挡。按住 I 再按 K 消耗防御值后撤，被抓住时按 H 拆投。
+
+标题菜单和暂停菜单都可进入「招式教学」。每课可观看示范，支持 0.5× 和重播。练习通过后解锁下一课。练习时按 R 重置，按 Esc 返回课程。教学菜单的「对战中也显示输入」默认关闭。
+
+`python production-keyboard.py` 覆盖开场、招式名、动态难度和防御。 `python training-keyboard.py` 逐一运行四名角色的示范，并检查键盘练习、重置和半速暂停。运行 `node training-audit.cjs TRAINING-WINDOWS.json` 可导出地面连招、招式时段和实测输入窗口。
+
 ## 动作检视
 
 在 HTTP 试玩地址加 `?anim=1`。选择角色与动作后可播放、暂停、单步、左右镜像并导出全帧 PNG。离线用 README 开头的本地 HTTP 启动命令打开检视页。使用 `python animation-audit.py` 重新导出接触表及 CSV，使用 `python animation-keyboard.py` 运行五条普攻的 Chromium 键盘回归。

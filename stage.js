@@ -362,6 +362,7 @@
         c.fillStyle=light;c.fillRect(x-92,y-148,184,184);
       }
       c.save(); c.translate(x,y);
+      if(match?.lessonGhost&&i===0)c.globalAlpha=.78;
       if(match?.entrance) disc(c,0,-64,59,105,'#eaffff16');
       if(!FighterArt.draw(c,p,fightTime,x,players[1-i]))body(c,p,fightTime,i);
       c.restore();

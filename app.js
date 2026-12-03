@@ -44,6 +44,11 @@
   let moveTitle = null;
   let cpu = null;
   let campaign = null;
+  let lesson = null;
+  let suspendedFight = null;
+  let lessonChoice = {fighter:"prism", key:"intro"};
+  const matchInputHistory = [];
+  const trace = [];
   function preference(key, fallback) {
     try { return window.localStorage?.getItem("station."+key) ?? fallback; }
     catch { return fallback; }
@@ -174,6 +179,10 @@
     byId("move-title").hidden=true;
     byId("title-screen").hidden = next !== "title";
     byId("select-screen").hidden = next !== "select";
+    byId("lesson-mode").hidden = !Fight.CONFIG.features.training;
+    byId("lesson-screen").hidden = next !== "lessons";
+    byId("lesson-hud").hidden = next !== "fight" || !lesson;
+    byId("input-history").hidden = true;
     hud.hidden = next !== "fight";
     overlay.hidden = true;
     byId("pause-match").hidden = next !== "fight";
@@ -182,6 +191,9 @@
   }
 
   function goHome() {
+    lesson = null;
+    suspendedFight = null;
+    trace.length=0;
     match = null;
     cpu = null;
     paused = false;
@@ -190,6 +202,7 @@
   }
 
   function selectMode(next = mode) {
+    lesson = null;
     mode = next;
     match = null;
     cpu = null;
@@ -214,7 +227,7 @@
   }
 
   function sideName(side) {
-    return side === 0 ? "1P" : mode === "local" ? "2P" : "CPU";
+    return side === 0 ? "1P" : lesson ? "木桩" : mode === "local" ? "2P" : "CPU";
   }
 
   function buildHud() {
@@ -355,16 +368,154 @@
     cpu = mode === "local" ? null : new CPU(lastTrain ? "normal" : difficulty);
     paused = false;
     setScreen("fight");
+    matchInputHistory.length=0;
+    trace.length=0;
+    showFighters();
+    resumeFight();
+    if(Fight.CONFIG.features.introDialogue && (!campaign || campaign.car===1 || campaign.car===Fight.CONFIG.campaign.cars)) startConversation();
+    byId("announcement").textContent = lastTrain ? "开球，先入两球获胜" : "第 " + match.round + " 回合开始";
+    if (sound) playTone(310, 0.13, 0.04);
+  }
+
+  function showFighters() {
     for (const [side, player] of match.players.entries()) {
       const fighter = Fight.fighters[player.id];
       byId("portrait-" + side).replaceChildren(portrait(player.id, "hud-portrait"));
       byId("name-" + side).textContent = fighter.name;
       byId("side-" + side).textContent = sideName(side);
     }
+  }
+
+  function lessonProgress() {
+    try { return JSON.parse(preference("lessons", "{}")) ?? {}; }
+    catch { return {}; }
+  }
+
+  function fillCourses(preferred) {
+    const fighter=byId("lesson-fighter").value;
+    const available=Training.courses(fighter);
+    const progress=lessonProgress();
+    const select=byId("lesson-course");
+    select.replaceChildren();
+    for(const course of available) {
+      const option=document.createElement("option");
+      option.value=course.key;
+      option.textContent=(progress[fighter+"."+course.key]?"✓ ":"")+course.name;
+      select.append(option);
+    }
+    if(available.some(course=>course.key===preferred))select.value=preferred;
+    updateLessonMenu();
+  }
+
+  function updateLessonMenu() {
+    const fighter=byId("lesson-fighter").value, key=byId("lesson-course").value;
+    const courses=Training.courses(fighter);
+    const previous=courses[courses.findIndex(course=>course.key===key)-1];
+    const locked=previous&&!lessonProgress()[fighter+"."+previous.key];
+    byId("lesson-practice").disabled=!!locked;
+    setText(byId("lesson-menu-status"),locked?"完成「"+previous.name+"」的练习即可解锁。":"可观看示范或开始练习。");
+  }
+
+  function openLessons() {
+    if(!Fight.CONFIG.features.training)return;
+    if(screen==="fight"&&!lesson){
+      suspendedFight={match,cpu,campaign,rating,mode,conversation,moveTitle,resultDelay,trace:trace.slice()};
+      lessonChoice.fighter=match.players[0].id;
+    }
+    lesson=null;
+    match=null;
+    cpu=null;
+    paused=false;
+    setScreen("lessons");
+    const select=byId("lesson-fighter");
+    select.replaceChildren();
+    for(const id of fighterIds){
+      const option=document.createElement("option");
+      option.value=id;
+      option.textContent=Fight.fighters[id].name;
+      select.append(option);
+    }
+    select.value=lessonChoice.fighter;
+    byId("lesson-back").textContent=suspendedFight?"回到对局":"返回标题";
+    fillCourses(lessonChoice.key);
+    select.focus();
+  }
+
+  function leaveLessons() {
+    if(!suspendedFight){goHome();return;}
+    const saved=suspendedFight;
+    suspendedFight=null;
+    ({match,cpu,campaign,rating,mode,resultDelay}=saved);
+    trace.splice(0,trace.length,...saved.trace);
+    setScreen("fight");
+    ({conversation,moveTitle}=saved);
+    showFighters();
+    resumeAudio();
     resumeFight();
-    if(Fight.CONFIG.features.introDialogue && (!campaign || campaign.car===1 || campaign.car===Fight.CONFIG.campaign.cars)) startConversation();
-    byId("announcement").textContent = lastTrain ? "开球，先入两球获胜" : "第 " + match.round + " 回合开始";
-    if (sound) playTone(310, 0.13, 0.04);
+  }
+
+  function startLesson(demo, dummy=byId("lesson-dummy").value) {
+    const {fighter,key}=lessonChoice;
+    const course=Training.courses(fighter).find(c=>c.key===key);
+    if(!course)return;
+    mode="lesson";
+    lesson=new Training.Lesson(course,demo,dummy,byId("lesson-slow").checked);
+    match=new Fight.Match([fighter,Fight.CONFIG.lessons.opponent],{showcase:true});
+    match.lessonGhost=demo;
+    trace.length=0;
+    lesson.setup(match);
+    paused=false;
+    rating=null;
+    cpu=null;
+    campaign=null;
+    resultDelay=0;
+    setScreen("fight");
+    resumeAudio();
+    showFighters();
+    resumeFight();
+    const caps=byId("lesson-caps");
+    caps.replaceChildren();
+    let last=0;
+    for(const row of course.script.filter(row=>row.side===0)){
+      const cap=document.createElement("kbd");
+      const millis=Math.round((row.tick-last)*stepMs);
+      cap.textContent=Training.caption(row)+(demo&&last?" · +"+millis+"ms":"");
+      cap.dataset.tick=String(row.tick);
+      last=row.tick;
+      caps.append(cap);
+    }
+    setText(byId("lesson-name"),course.name);
+    byId("lesson-replay").hidden=!demo;
+    byId("lesson-reset").hidden=demo;
+    byId("dummy-control").hidden=demo;
+  }
+
+  function chooseLesson(demo) {
+    lessonChoice={fighter:byId("lesson-fighter").value,key:byId("lesson-course").value};
+    const course=Training.courses(lessonChoice.fighter).find(c=>c.key===lessonChoice.key);
+    const dummy=course?.script.some(row=>row.side===1)?"attack":"still";
+    byId("lesson-dummy").value=dummy;
+    startLesson(demo,dummy);
+  }
+
+  function updateLessonHud() {
+    const visible=screen==="fight"&&lesson&&!paused;
+    byId("lesson-hud").hidden=!visible;
+    if(!visible)return;
+    const {course,index,pass,demo}=lesson;
+    setText(byId("lesson-progress"),course.goals.map((_,i)=>i<index?"✓":"○").join(" "));
+    setText(byId("lesson-damage"),"命中 "+lesson.hits+" · 最高连击 "+lesson.maxCombo+" · 总伤 "+(Math.round(lesson.damage*10)/10));
+    const message=pass?(demo?"示范完成，可重播或按 Esc 返回。":"练习通过，已解锁下一课。"):
+      demo?"示范 · "+lesson.speed+"×":lesson.fails>=Fight.CONFIG.lessons.retryAfter?course.hint:"按提示完成动作 · R 重置";
+    setText(byId("lesson-message"),message);
+    const flash=match.players[0].status.blackFlash, bar=byId("lesson-flash");
+    bar.hidden=!(flash&&flash.closes>=match.now&&!flash.checked);
+    if(!bar.hidden)bar.value=Math.max(0,Math.min(1,(flash.closes-match.now)/(flash.closes-flash.opens)));
+    if(demo) {
+      const caps=Array.from(byId("lesson-caps").children);
+      const active=caps.findLast(cap=>Number(cap.dataset.tick)<=lesson.tick);
+      for(const cap of caps)cap.classList.toggle("lit",cap===active);
+    }
   }
 
   function applyCampaign() {
@@ -503,9 +654,16 @@
     else resumeAudio();
     clearInput();
     if (paused) {
+      if(lesson){
+        showOverlay("教学","已暂停","按 Esc 继续课程",[
+          ["返回课程",openLessons],["继续课程",()=>togglePause()],["返回首页",goHome]
+        ]);
+        return;
+      }
       showOverlay("对局暂停", lostFocus ? "窗口失去焦点" : "已暂停", "按 Esc 或选择继续对战。", [
         ["继续对战", () => togglePause()], ["招式表", showMoveList], ["重新选角", () => selectMode()], ["返回首页", goHome]
       ]);
+      if(Fight.CONFIG.features.training)addButton(byId("overlay-actions"),"招式教学",openLessons,"secondary");
     } else {
       match.clearKanpo();
       resumeFight();
@@ -540,6 +698,11 @@
   }
 
   function handleKey(event, down) {
+    if(down&&!event.repeat&&event.code==="Escape"&&screen==="lessons"){
+      event.preventDefault();
+      leaveLessons();
+      return;
+    }
     if (conversation && !paused) {
       event.preventDefault();
       if(down&&!event.repeat&&event.code!=="Escape"){conversation=null;clearInput();}
@@ -557,7 +720,12 @@
       return;
     }
     if (screen !== "fight" || paused || match.phase !== "fight") return;
-    const side = bindings[0][event.code] ? 0 : mode === "local" && bindings[1][event.code] ? 1 : -1;
+    if(lesson&&!lesson.demo&&down&&!event.repeat&&event.code==="KeyR"){
+      event.preventDefault();
+      startLesson(false);
+      return;
+    }
+    const side = bindings[0][event.code] ? 0 : !lesson && mode === "local" && bindings[1][event.code] ? 1 : -1;
     if (side < 0 || (down && (event.ctrlKey || event.metaKey || event.altKey))) return;
     if (!down && !keysDown.has(event.code)) return;
     if (down && event.target instanceof HTMLElement && event.target.closest("button, input")) arena.focus();
@@ -727,11 +895,10 @@
   let lastFrame;
   let finishAccumulator = 0;
 
-  const build = "guard1";
+  const build = "lesson1";
   let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
-  const trace = [];
   function snapshot() {
-    return { build, screen, phase: match?.phase, paused, intro:conversation&&{...conversation}, moveTitle:moveTitle&&{...moveTitle}, audio:{activeVoices:audioManager.activeVoices?.size??0, domain:audioManager.domain, tense:audioManager.tense, muted:audioManager.muted, music}, timeScale: paused || screen !== "fight" ? 1 : match?.timing.timeScale ?? 1, now: match?.now, time: match?.time, wins: match?.wins.slice(),
+    return { build, screen, phase: match?.phase, paused, lesson:lesson?.state(), intro:conversation&&{...conversation}, moveTitle:moveTitle&&{...moveTitle}, audio:{activeVoices:audioManager.activeVoices?.size??0, domain:audioManager.domain, tense:audioManager.tense, muted:audioManager.muted, music}, timeScale: paused || screen !== "fight" ? 1 : match?.timing.timeScale ?? 1, now: match?.now, time: match?.time, wins: match?.wins.slice(),
       roster: fighterIds.slice(), fps:Math.round(1/averageFrame), quality, distance: match && Math.abs(match.players[0].x-match.players[1].x),
       players: match?.players.map(p=>({id:p.id,x:p.x,y:p.y,hp:p.hp,maxHP:p.maxHP,ce:p.meter,
         facing:p.facing,state:p.reverse?"reverse":p.stun?"stun":p.pose,stun:p.stun,guard:!!p.guarding,guardMeter:p.guardMeter,guardBreakUntil:p.guardBreakUntil,guardEvadeUntil:p.guardEvadeUntil,perfectUntil:p.perfectUntil,
@@ -777,14 +944,31 @@
       if(conversation.elapsed>=Fight.CONFIG.dialogue.duration){conversation=null;clearInput();}
     }
     if (screen === "fight" && match.phase === "fight" && !paused && !conversation) {
+      const interval=stepMs/(lesson?.speed??1);
       clock ??= now;
       if (now - clock > 100) clock = now - 100;
-      while (now - clock >= stepMs && match.phase === "fight") {
-        clock += stepMs;
-        const inputs = readInputs(clock);
+      while (clock!==null && now - clock >= interval && match.phase === "fight") {
+        clock += interval;
+        let inputs = readInputs(clock);
         if (cpu && !match.cutIn && !match.entrance && match.hitstop <= 0) inputs[1] = cpu.read(match, 1);
+        const priorAction=match.players[0].action;
+        if(lesson){
+          if(lesson.demo&&lesson.tick>=Fight.CONFIG.lessons.duration){clock=now;break;}
+          match.roundTicks=0;
+          inputs=lesson.steer(inputs,match);
+        } else if(Fight.CONFIG.features.training&&byId("input-history-option").checked){
+          Training.logInput(matchInputHistory,inputs[0],match.now);
+        }
         const previous = match.players.map(p => ({ player:p, x:p.x, y:p.y }));
         match.step(inputs);
+        if(lesson){
+          const passed=lesson.pass;
+          lesson.observe(match.events,match,priorAction);
+          if(lesson.pass&&!passed&&!lesson.demo){
+            savePreference("lessons",JSON.stringify({...lessonProgress(),[lessonChoice.fighter+"."+lessonChoice.key]:true}));
+          }
+          if(match.phase!=="fight"){startLesson(lesson.demo);break;}
+        }
         rating?.collect(match.events, Fight.config.roundTime - match.time, match.phase==="match"&&match.wins[0]===2&&match.wins[1]===0);
         lastPositions = match.hitstop > 0 || match.cutIn ? null : previous;
         trace.push(...match.events.map(e=>({...e,at:match.now,cpuDecision:e.player===1?cpu?.decision:undefined})));
@@ -802,6 +986,11 @@
       updateHud();
       if (match.phase !== "fight" && !match.timing.finish) finishRound();
     }
+    updateLessonHud();
+    const history=byId("input-history");
+    history.hidden=screen!=="fight"||paused||!!lesson?.demo||!lesson&&
+      (!Fight.CONFIG.features.training||!byId("input-history-option").checked);
+    if(!history.hidden)setText(history,(lesson?.history??matchInputHistory).map(row=>row.keys+" "+row.ms+"ms").join(" · "));
     inputManager.update();
     audioManager.update();
     updateMusic();
@@ -817,6 +1006,7 @@
     const prompt=byId("round-prompt"), tips=byId("quick-keys");
     const intro=byId("intro-dialogue");
     intro.hidden=!conversation||paused;
+    stage.style.transform=conversation?"scale("+(1+.04*Math.min(1,conversation.elapsed/Fight.CONFIG.dialogue.duration))+")":"";
     if(conversation&&!paused){
       const rules=Fight.CONFIG.dialogue;
       for(let i=0;i<2;i++)setText(byId("intro-line-"+i),conversation.lines[i].slice(0,Math.floor(Math.max(0,conversation.elapsed-i*rules.duration/2)/rules.glyph)));
@@ -828,7 +1018,7 @@
     const banner=byId("move-title");
     banner.hidden=!moveTitle||paused;
     if(moveTitle){setText(banner,moveTitle.name);banner.dataset.kind=moveTitle.kind;}
-    const live=screen==="fight"&&!paused&&!conversation&&match?.phase==="fight";
+    const live=screen==="fight"&&!lesson&&!paused&&!conversation&&match?.phase==="fight";
     prompt.hidden=!live||(!match.entrance&&match.roundTicks*Fight.config.step>=.65);
     if(!prompt.hidden) setText(prompt,match.entrance?"READY":"FIGHT");
     tips.hidden=!live;
@@ -864,6 +1054,18 @@
   buildRosters();
   buildHud();
   showKeys();
+  byId("lesson-mode").hidden=!Fight.CONFIG.features.training;
+  byId("lesson-mode").addEventListener("click",openLessons);
+  byId("lesson-fighter").addEventListener("change",()=>fillCourses("intro"));
+  byId("lesson-course").addEventListener("change",updateLessonMenu);
+  byId("lesson-demo").addEventListener("click",()=>chooseLesson(true));
+  byId("lesson-practice").addEventListener("click",()=>chooseLesson(false));
+  byId("lesson-replay").addEventListener("click",()=>startLesson(true));
+  byId("lesson-reset").addEventListener("click",()=>startLesson(false));
+  byId("lesson-dummy").addEventListener("change",()=>startLesson(false));
+  byId("lesson-back").addEventListener("click",leaveLessons);
+  byId("input-history-option").checked=preference("inputHistory","false")==="true";
+  byId("input-history-option").addEventListener("change",e=>savePreference("inputHistory",e.currentTarget.checked));
   byId("home-button").addEventListener("click", goHome);
   byId("cpu-mode").addEventListener("click", () => selectMode("cpu"));
   byId("train-mode").addEventListener("click", () => selectMode("train"));

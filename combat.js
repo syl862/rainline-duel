@@ -52,7 +52,7 @@
     env: { firstTrain: 8, trainMin: 20, trainMax: 30, warning: 1.5, pushTime: .4, push: 160, waterBoost: 1.1, waterWidth: 100, lightsMin: 25, lightsMax: 40, darkMin: 3, darkMax: 5, lightning: .1, waterXs: [295,790], propXs: [205,890], propRadius: 18 },
     ai: { reactionMin: .12, reactionMax: .20, history: 10, jumpRatio: .4, flash: .40, healDistance: 280 },
     campaign: { cars: 5, heal: .30, boss: 1.5, attack: 1.15, gain: 1.30, flash: 1.40, hp: .15, domain: 80 },
-    input: { buffer: .10, coyote: .08, tapMax: .25 },
+    input: { buffer: .10, pulseLinkBuffer: .125, coyote: .08, tapMax: .25 },
     hitstop: { light: 3/60, heavy: 6/60, blackFlash: 9/60, heavyDamage: 14, shake: 8, flashLife: .23 },
     guard: { max:100, normal:8, direction:18, skill:22, projectile:12, regen:15, regenDelay:1, breakStun:1.2, breakDamage:1.2,
       recover:40, protection:1.5, perfectWindow:.12, debounce:.35, punish:.6, reward:10, slow:.15, scale:.45,
@@ -692,7 +692,8 @@
       if (s.blackFlash && this.now - s.blackFlash.closes > 0.22) s.blackFlash = null;
       if (s.blackFlashResult && this.now >= p.flashResultUntil) s.blackFlashResult = "";
       for (const [key, buffered] of p.buffer) {
-        const limit = this.enabled("input") ? CONFIG.input.buffer : key === "super" ? config.superBuffer :
+        const pulseLink=key==="attack"&&(p.action?.id==="pulse1"||p.action?.id==="pulse2");
+        const limit = this.enabled("input") ? (pulseLink?CONFIG.input.pulseLinkBuffer:CONFIG.input.buffer) : key === "super" ? config.superBuffer :
           key === "attack" || key === "skill" ? config.actionBuffer : config.inputBuffer;
         const awaitingPrismLink = key === "attack" && p.action?.stepDistance !== undefined &&
           (p.action.id === "prism1" || p.action.id === "prism2") && (p.action.phase !== "recovery" || p.prismLink?.until >= this.now);

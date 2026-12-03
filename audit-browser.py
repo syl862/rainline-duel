@@ -37,7 +37,7 @@ with sync_playwright() as pw:
         assert not errors
 
 
-    assert resumed["build"] == "guard1"
+    assert resumed["build"] == "lesson1"
     assert set(resumed["roster"]) == {"pulse","prism","shear","edge"}
     page.keyboard.press("F3")
     page.locator("#debug-panel").wait_for(state="hidden")

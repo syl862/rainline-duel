@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100c10">
   <title>咒术回站</title>
-  <link rel="stylesheet" href="style.css?v=guard1">
-  <script src="combat.js?v=guard1" defer></script>
-  <script src="fighter-art.js?v=guard1" defer></script>
-  <script src="skill-art.js?v=guard1" defer></script>
-  <script src="stage.js?v=guard1" defer></script>
-  <script src="cpu.js?v=guard1" defer></script>
-  <script src="app.js?v=guard1" defer></script>
-  <script src="animation-inspector.js?v=guard1" defer></script>
+  <link rel="stylesheet" href="style.css?v=lesson1">
+  <script src="combat.js?v=lesson1" defer></script>
+  <script src="fighter-art.js?v=lesson1" defer></script>
+  <script src="skill-art.js?v=lesson1" defer></script>
+  <script src="stage.js?v=lesson1" defer></script>
+  <script src="cpu.js?v=lesson1" defer></script>
+  <script src="training.js?v=lesson1" defer></script>
+  <script src="app.js?v=lesson1" defer></script>
+  <script src="animation-inspector.js?v=lesson1" defer></script>
 </head>
 <body>
   <main class="shell">
@@ -36,6 +37,7 @@
             <button id="cpu-mode" class="primary" type="button">挑战电脑</button>
             <button id="local-mode" class="secondary" type="button" title="建议使用小键盘，也支持 2P 备用键">同键盘双人</button>
             <button id="train-mode" class="secondary" type="button">末班车 Lite</button>
+            <button id="lesson-mode" class="secondary" type="button">教学</button>
           </div>
         </div>
       </div>
@@ -60,6 +62,24 @@
         </div>
       </section>
 
+      <section id="lesson-screen" class="lesson-screen" aria-labelledby="lesson-title" hidden>
+        <h2 id="lesson-title">招式教学</h2>
+        <div class="lesson-selectors">
+          <label>角色 <select id="lesson-fighter"></select></label>
+          <label>课程 <select id="lesson-course"></select></label>
+        </div>
+        <div class="lesson-options">
+          <label><input id="lesson-slow" type="checkbox"> 0.5× 示范</label>
+          <label><input id="input-history-option" type="checkbox"> 对战中也显示输入</label>
+        </div>
+        <p id="lesson-menu-status"></p>
+        <div class="actions">
+          <button id="lesson-demo" class="primary" type="button">观看示范</button>
+          <button id="lesson-practice" class="secondary" type="button">开始练习</button>
+          <button id="lesson-back" class="secondary" type="button">返回标题</button>
+        </div>
+      </section>
+      <output id="input-history" class="input-history" aria-label="最近的输入" hidden></output>
       <pre id="debug-panel" hidden style="position:absolute;z-index:8;top:4rem;left:.5rem;max-height:70%;overflow:auto;background:#07101eea;color:#bff;padding:.5rem;pointer-events:none;font-size:11px"></pre>
       <div id="intro-dialogue" class="intro-dialogue" hidden>
         <article><div id="intro-portrait-0"></div><b id="intro-name-0"></b><p id="intro-line-0"></p></article>
@@ -82,6 +102,17 @@
         </div>
       </section>
     </section>
+
+      <section id="lesson-hud" class="lesson-hud" aria-label="教学进度" hidden>
+        <div class="lesson-readout"><strong id="lesson-name"></strong><span id="lesson-progress"></span></div>
+        <div id="lesson-caps" class="lesson-caps"></div>
+        <div class="lesson-readout"><span id="lesson-message"></span><progress id="lesson-flash" max="1" aria-label="黑闪窗口" hidden></progress><span id="lesson-damage"></span></div>
+        <div class="lesson-options">
+          <label id="dummy-control">木桩 <select id="lesson-dummy"><option value="still">站桩</option><option value="attack">会出招</option><option value="guard">会防御</option></select></label>
+          <button id="lesson-replay" class="chip" type="button">重播</button>
+          <button id="lesson-reset" class="chip" type="button">重置 R</button>
+        </div>
+      </section>
 
     <details class="keyboard" aria-labelledby="keys-title">
       <summary id="keys-title">完整键位 · Esc 暂停</summary>
