@@ -346,8 +346,7 @@
       }
       c.save(); c.translate(x,y);
       if(match?.entrance) disc(c,0,-64,59,105,'#eaffff16');
-      if(p.id==='edge'&&match?.enabled('skills'))body(c,{...p,shadowFighter:true},fightTime,i);
-      else if(!FighterArt.draw(c,p,fightTime,x,players[1-i]))body(c,p,fightTime,i);
+      if(!FighterArt.draw(c,p,fightTime,x,players[1-i]))body(c,p,fightTime,i);
       c.restore();
       SkillArt.ready(c,p,y,fightTime);
       if(match) {

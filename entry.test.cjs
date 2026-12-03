@@ -56,7 +56,7 @@ function browserFixture() {
   document.querySelector = () => difficulty;
   const difficulty = { value: "normal" };
   const window = new Element("window");
-  const context = vm.createContext({ window, document, HTMLElement: Element,
+  const context = vm.createContext({ window, document, URLSearchParams, HTMLElement: Element,
     performance: { now: () => now }, requestAnimationFrame: cb => { nextFrame = cb; } });
   for (const [, url] of html.matchAll(/<script src="([^"]+)" defer>/g)) {
     const name = url.split("?")[0];
@@ -93,6 +93,7 @@ test("Last Train Lite advances after a fight and carries an upgrade", () => {
   for(let car=1;car<5;car++){
     const p=app.match.players[0];
     p.hp=50;
+    app.tick(25,2);
     app.match.entrance=0;
     app.match.players[1].hp=0;
     app.tick(50,18);
@@ -101,7 +102,7 @@ test("Last Train Lite advances after a fight and carries an upgrade", () => {
     app.tick(25,3);
     assert.ok(app.match.players[0].hp>50);
   }
-  assert.equal(app.match.players[1].hp,150);
+  assert.equal(app.match.players[1].hp,525);
   assert.equal(app.ids.get("round-number").textContent,"第 5 节车厢");
 });
 
@@ -117,8 +118,8 @@ test("entry runs local mirror play, both key layouts, pause, round win, rematch 
   app.click("start-match");
   app.tick();
   app.match.entrance=0;
-  assert.equal(app.ids.get("hp-text-0").textContent, "100 / 100");
-  assert.equal(app.ids.get("hp-text-1").textContent, "100 / 100");
+  assert.equal(app.ids.get("hp-text-0").textContent, "350 / 350");
+  assert.equal(app.ids.get("hp-text-1").textContent, "350 / 350");
   app.key("KeyD", true);
   app.key("ArrowLeft", true);
   app.tick(50, 12);
@@ -148,7 +149,7 @@ test("entry runs local mirror play, both key layouts, pause, round win, rematch 
   function winRound() {
     app.key("KeyD", true);
     app.tick(50, 30);
-    for (let attempt = 0; attempt < 45 && app.match.phase === "fight"; attempt++) {
+    for (let attempt = 0; attempt < 150 && app.match.phase === "fight"; attempt++) {
       app.key("KeyJ", true);
       app.tick(50, 2);
       app.key("KeyJ", false);
@@ -162,7 +163,7 @@ test("entry runs local mirror play, both key layouts, pause, round win, rematch 
   app.action("下一回合");
   app.tick();
   assert.equal(app.match.round, 2);
-  assert.equal(app.ids.get("hp-text-1").textContent, "100 / 100");
+  assert.equal(app.ids.get("hp-text-1").textContent, "350 / 350");
   winRound();
   assert.equal(app.match.phase, "match");
   app.action("再战");
@@ -177,7 +178,7 @@ test("entry runs local mirror play, both key layouts, pause, round win, rematch 
 });
 
 test("entry starts each CPU difficulty against the selected fighter", () => {
-  for (const difficulty of ["easy", "normal"]) {
+  for (const difficulty of ["easy", "normal", "hard"]) {
     const app = browserFixture();
     app.click("cpu-mode");
     assert.equal(app.ids.get("difficulty-controls").hidden, false);
@@ -185,14 +186,18 @@ test("entry starts each CPU difficulty against the selected fighter", () => {
     app.choose("one", "pulse");
     app.choose("two", "edge");
     app.click("start-match");
-    app.tick(50, 135);
+    app.tick(25,2);
+    app.match.entrance=0;
+    app.match.players[0].x=485;
+    app.match.players[1].x=550;
+    app.tick(50, 400);
     assert.equal(app.match.players[1].id, "edge");
     assert.equal(app.ids.get("side-1").textContent, "CPU");
-    assert(app.match.players[0].hp < 230);
+    assert(app.match.players[0].hp < app.match.players[0].maxHP);
   }
 });
 
-test("single-player entry maps throw, shadow trap, aerial slam and CE to live actions", () => {
+test("single-player entry maps throw, Yuta enhancement, aerial slam and CE to live actions", () => {
   const app = browserFixture();
   app.click("cpu-mode");
   app.choose("one", "edge");
@@ -213,11 +218,16 @@ test("single-player entry maps throw, shadow trap, aerial slam and CE to live ac
   app.key("KeyA", true);
   app.key("KeyU", true);
   app.tick(10, 2);
-  assert.equal(app.match.zones[0]?.owner, player);
+  assert.equal(player.action?.id, "enhance");
+  cpu.x=1000;
   app.key("KeyU", false);
   app.key("KeyA", false);
   player.action = null;
 
+  player.stun = 0;
+  player.blockstun = 0;
+  app.match.hitstop = 0;
+  player.knockdown = player.rise = player.landDown = 0;
   player.y = 60;
   app.key("KeyS", true);
   app.key("KeyJ", true);

@@ -72,7 +72,7 @@
     const rosters = [byId("player-one-roster"), byId("player-two-roster")];
     for (const [side, roster] of rosters.entries()) {
       for (const id of fighterIds) {
-        const name = id === "edge" && Fight.CONFIG.features.skills ? "伏黑惠" : Fight.fighters[id].name;
+        const name = Fight.fighters[id].name;
         const button = addButton(roster, "", () => {
           selection[side] = id;
           updateRosters();
@@ -124,7 +124,7 @@
     guide.append(tips);
     if (mode === "local" || mode === "cpu") {
       const readTip = document.createElement("p");
-      readTip.textContent = "看破：2.4 秒内连续挡住同一招普攻，对手会露出破绽。进攻时可换招、停手或贴身抓取。";
+      readTip.textContent = "看破：2.4 秒内连续三次挡住同一招普攻，对手会露出破绽。进攻时可换招、停手或贴身抓取。";
       guide.append(readTip);
       const ceTip = document.createElement("p");
       ceTip.textContent = "咒力键 1P L · 2P 小键盘 6 / O。点按以血换咒力，长按施展反转术式。";
@@ -222,7 +222,7 @@
     if (player.flashChain) pieces.push("黑闪 ×" + player.flashChain);
     if (player.wounds) pieces.push("裂伤 " + player.wounds);
     if (player.reverse) pieces.push("反转术式 " + Math.max(0, player.reverse.until - match.now).toFixed(1) + " 秒");
-    if (player.guardRead?.until >= match.now) pieces.push("再挡「" + Fight.moves[player.guardRead.move].name + "」可看破");
+    if (player.guardRead?.until >= match.now) pieces.push("看破 " + player.guardRead.count + "/" + Fight.CONFIG.guardRead.repetitions + " · " + Fight.moves[player.guardRead.move].name);
     if (player.readSuccessUntil > match.now) pieces.push("看破成功");
     if (status.exhausted) pieces.push("咒力耗尽");
     else if (player.energy < 25) pieces.push("⚠ 低咒力");
@@ -298,7 +298,7 @@
     resumeAudio();
     difficulty = document.querySelector('input[name="difficulty"]:checked').value;
     const lite = mode === "train" && Fight.CONFIG.features.campaign;
-    if (lite && !continueRun) campaign = { car: 1, upgrades: [], hp: 100 };
+    if (lite && !continueRun) campaign = { car: 1, upgrades: [], hp: Fight.CONFIG.maxHP * Fight.CONFIG.hpScale };
     if (!lite) campaign = null;
     const lastTrain = mode === "train" && !lite;
     const roster = lite ? [selection[0], ["shear","edge","pulse","prism","shear"][campaign.car-1]] : lastTrain ? ["pulse", "shear"] : [...selection];
@@ -310,7 +310,7 @@
     for (const [side, player] of match.players.entries()) {
       const fighter = Fight.fighters[player.id];
       byId("portrait-" + side).replaceChildren(portrait(player.id, "hud-portrait"));
-      byId("name-" + side).textContent = match.enabled("skills") && player.id === "edge" ? "伏黑惠" : fighter.name;
+      byId("name-" + side).textContent = fighter.name;
       byId("side-" + side).textContent = sideName(side);
     }
     resumeFight();
@@ -322,7 +322,7 @@
     if (!campaign) return;
     const [p,boss] = match.players, c = Fight.CONFIG.campaign;
     const upgrades = campaign.upgrades;
-    p.maxHP += upgrades.filter(id=>id==="hp").length*c.hp;
+    p.maxHP += upgrades.filter(id=>id==="hp").length*c.hp*p.maxHP;
     p.hp = Math.min(p.maxHP, campaign.hp);
     p.attackBonus = c.attack ** upgrades.filter(id=>id==="attack").length;
     p.gainBonus = c.gain ** upgrades.filter(id=>id==="gain").length;
@@ -348,7 +348,7 @@
   function finishRound() {
     clearInput();
     const tied = match.winner == null;
-    const victor = tied ? "" : sideName(match.winner) + " " + (match.enabled("skills") && match.players[match.winner].id === "edge" ? "伏黑惠" : Fight.fighters[match.players[match.winner].id].name);
+    const victor = tied ? "" : sideName(match.winner) + " " + Fight.fighters[match.players[match.winner].id].name;
     const score = "比分 " + match.wins.join(" 比 ");
     const reason = {
       goal: "咒物入门",
@@ -361,7 +361,7 @@
       if (match.winner !== 0 || campaign.car === Fight.CONFIG.campaign.cars) {
         showOverlay("末班车 Lite", match.winner === 0 ? "通关" : "挑战结束", "第 " + campaign.car + " 节车厢", [["返回首页", goHome]]);
       } else {
-        const pool = [["attack","攻击 +15%"],["gain","咒力获取 +30%"],["flash","黑闪窗口 +40%"],["hp","最大生命 +15"],["reverse","额外一次反转术式"],["domain","领域门槛 80"]].filter(([id])=>id!=="domain"||!campaign.upgrades.includes(id));
+        const pool = [["attack","攻击 +15%"],["gain","咒力获取 +30%"],["flash","黑闪窗口 +40%"],["hp","最大生命 +15%"],["reverse","额外一次反转术式"],["domain","领域门槛 80"]].filter(([id])=>id!=="domain"||!campaign.upgrades.includes(id));
         for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
         showOverlay("车厢通过","选择强化","恢复 30% 最大生命",pool.slice(0,3).map(([id,label])=>[label,()=>{
           const p=match.players[0];
@@ -397,6 +397,7 @@
         ["继续对战", () => togglePause()], ["重新选角", () => selectMode()], ["返回首页", goHome]
       ]);
     } else {
+      for (const p of match.players) p.guardRead = null;
       resumeFight();
       byId("announcement").textContent = "对局继续";
     }
@@ -511,13 +512,33 @@
       const impact = events.find(event => event.type === "hit");
       playTone(124 - Math.min(65,(impact.damage ?? 4) * 5), .12, .06, "triangle");
     }
-    else if (events.some(event => event.type === "block" || event.type === "parry")) playTone(370, 0.09, 0.03, "triangle");
+    else if (events.some(event => event.type === "block" || event.type === "parry" || event.type === "guard-read")) playTone(370, 0.09, 0.03, "triangle");
     else if (events.some(event => event.type === "action" && event.move)) playTone(145, 0.06, 0.009, "triangle");
   }
 
   let lastPositions;
   let lastFrame;
 
+  const build = "repair1";
+  let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
+  const trace = [];
+  function snapshot() {
+    return { build, screen, phase: match?.phase, now: match?.now, time: match?.time, wins: match?.wins.slice(),
+      roster: fighterIds.slice(), distance: match && Math.abs(match.players[0].x-match.players[1].x),
+      players: match?.players.map(p=>({id:p.id,x:p.x,y:p.y,hp:p.hp,maxHP:p.maxHP,ce:p.meter,
+        facing:p.facing,state:p.reverse?"reverse":p.stun?"stun":p.pose,stun:p.stun,guard:!!p.guarding,
+        action:p.action?.id,lockedFacing:p.action?.facing,skillCooldown:Math.max(0,p.abilityAt-match.now)})),
+      ai: cpu && { personality:cpu.personality,decision:cpu.decision,reason:cpu.rejection,next:cpu.nextDecision },
+      events: trace.map(e=>({...e})),
+      cpuActions:trace.filter(e=>e.type==="action"&&e.player===1).length };
+  }
+  Object.defineProperty(window,"__game",{ value:Object.freeze({ snapshot,
+    test:["localhost","127.0.0.1"].includes(window.location?.hostname)||window.location?.protocol==="file:" ? Object.freeze({
+      place(side, coordinates) {const p=match.players[side]; for(const key of ["x","y","facing","meter"])if(Number.isFinite(coordinates[key]))p[key]=coordinates[key];},
+      personality(value) {if(["aggressive","careful","punish"].includes(value))cpu.personality=value;},
+      seed(value) {cpu.seed=value>>>0;}
+    }) : undefined }) });
+  window.addEventListener("keydown",e=>{if(e.code==="F3"&&!e.repeat){e.preventDefault();debug=!debug;}});
   function frame(now) {
     const elapsed = Math.max(0, (now - (lastFrame ?? now)) / 1000);
     lastFrame = now;
@@ -531,10 +552,12 @@
       while (now - clock >= stepMs && match.phase === "fight") {
         clock += stepMs;
         const inputs = readInputs(clock);
-        if (cpu && !match.cutIn && !match.entrance) inputs[1] = cpu.read(match, 1);
+        if (cpu && !match.cutIn && !match.entrance && match.hitstop <= 0) inputs[1] = cpu.read(match, 1);
         const previous = match.players.map(p => ({ player:p, x:p.x, y:p.y }));
         match.step(inputs);
         lastPositions = match.hitstop > 0 || match.cutIn ? null : previous;
+        trace.push(...match.events.map(e=>({...e,at:match.now})));
+        while (trace.length && trace[0].at < match.now - 5) trace.shift();
         playCombatSound(match.events);
       }
       updateHud();
@@ -546,6 +569,9 @@
     const interpolation = !paused && clock !== null && match?.phase === "fight" && lastPositions ?
       { previous:lastPositions, fraction: Math.max(0, Math.min(1, (now-clock)/stepMs)) } : null;
     Stage.draw(stage, match, now / 1000, selection, sideName(1), interpolation);
+    const panel=byId("debug-panel");
+    panel.hidden=!debug;
+    if(debug){const {events,...state}=snapshot();panel.textContent=JSON.stringify(state,null,1);}
     requestAnimationFrame(frame);
   }
 

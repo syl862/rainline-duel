@@ -17,7 +17,10 @@
   });
 
   const CONFIG = {
-    maxHP: 100, maxCE: 100, initialCE: 20, damageScale: .5,
+    guardRead: { repetitions: 3, memory: 2.4, stagger: .32 },
+    facingTolerance: .5,
+    yuta: { followDamage: .5 },
+    hpScale: 3.5, maxHP: 100, maxCE: 100, initialCE: 20, damageScale: .5,
     ceGain: { hit: 6, taken: 4, blackFlash: 12, gamble: 25 },
     gamble: { hp: 10, minHP: 30, cooldown: 3, threshold: .4, gainBonus: .8, damageBonus: .25 },
     reverse: { minCE: 30, maxCE: 60, channel: 2, ratio: .6, stun: 2.5 },
@@ -29,12 +32,12 @@
     domain: { intro: .6, duration: 5, pulse: 6, shear: 4, freeze: 2.5, shadowSpeed: .6, shadowInterval: 1, shadowDamage: 8, slashInterval: .4, slashDamage: 2, pull: 68 },
     env: { firstTrain: 8, trainMin: 20, trainMax: 30, warning: 1.5, pushTime: .4, push: 160, waterBoost: 1.1, waterWidth: 100, lightsMin: 25, lightsMax: 40, darkMin: 3, darkMax: 5, lightning: .1, waterXs: [295,790], propXs: [205,890], propRadius: 18 },
     ai: { reactionMin: .12, reactionMax: .20, history: 10, jumpRatio: .4, flash: .40, healDistance: 280 },
-    campaign: { cars: 5, heal: .30, boss: 1.5, attack: 1.15, gain: 1.30, flash: 1.40, hp: 15, domain: 80 },
+    campaign: { cars: 5, heal: .30, boss: 1.5, attack: 1.15, gain: 1.30, flash: 1.40, hp: .15, domain: 80 },
     input: { buffer: .10, coyote: .08, tapMax: .25 },
     hitstop: { light: 3/60, heavy: 6/60, blackFlash: 9/60, heavyDamage: 14, shake: 8, flashLife: .23 },
     dialogue: { intro: .85, hit: .7, chance: .16, lines: {
       pulse: [["来吧！","我准备好了。","先活动一下。"],["还没完！","好快。","稳住！"],["这一局拿下了！","再练一轮。","总算赶上了。"]],
-      edge: [["影子已经就位。","我守这一侧。","先看清你的动作。"],["位置被抢了。","得重新布置。","有点麻烦。"],["结束了。","陷阱奏效了。","可以收手了。"]],
+      edge: [["里香，拜托了。","我准备好了。","来吧。"],["我还站得住。","好快。","得稳住。"],["结束了。","谢谢你，里香。","可以收手了。"]],
       prism: [["让我看看你的本事。","站台借我一下。","准备好了吗？"],["不错嘛。","这招挺快。","被抓到空隙了。"],["到此为止。","这次算我赢。","继续练吧。"]],
       shear: [["敢站到这里？","让我看看你的招。","来试试。"],["有点意思。","打中了啊。","继续。"],["就到这里。","分出胜负了。","退下吧。"]] } },
     finish: { scale: .3, final: .6, round: .3 },
@@ -79,7 +82,7 @@
           const cost = Math.min(r.maxCE, p.meter);
           p.meter -= cost;
           p.reverseUsed = (p.reverseUsed ?? 0) + 1;
-          p.reverse = { until: m.now + r.channel, heal: cost * r.ratio };
+          p.reverse = { until: m.now + r.channel, heal: p.maxHP * cost * r.ratio / 100 };
           p.buffer.clear();
           m.emit("reverse-start", p);
         }
@@ -87,8 +90,8 @@
         const tap = m.now - p.ceHeldAt < CONFIG.input.tapMax;
         p.ceHeldAt = null;
         const g = CONFIG.gamble;
-        if (ready && tap && m.enabled("gamble") && p.hp > g.minHP && m.now >= (p.gambleAt ?? 0)) {
-          p.hp -= g.hp;
+        if (ready && tap && m.enabled("gamble") && p.hp / p.maxHP > g.minHP / CONFIG.maxHP && m.now >= (p.gambleAt ?? 0)) {
+          p.hp -= p.maxHP * g.hp / CONFIG.maxHP;
           p.gambleAt = m.now + g.cooldown;
           this.gain(p, CONFIG.ceGain.gamble, false);
           m.emit("gamble", p);
@@ -298,7 +301,7 @@
       this.env = this.showcase ? new EnvManager() : null;
       this.players = [player(this.ids[0], 0), player(this.ids[1], 1)];
       if (this.enabled("resources")) for (const p of this.players) {
-        p.hp = p.maxHP = CONFIG.maxHP;
+        p.hp = p.maxHP = CONFIG.maxHP * CONFIG.hpScale;
         p.meter = CONFIG.initialCE;
       }
       this.phase = "fight";
@@ -357,7 +360,7 @@
       const flashes = this.players.map(p => this.prepareBlackFlash(p, this.players[1 - p.index]));
 
       if (this.hitstop > 0) {
-        this.hitstop -= dt;
+        this.hitstop = Math.max(0, this.hitstop - dt);
         for (const flash of flashes) if (flash) this.applyBlackFlash(flash);
         this.finishCheck();
         return;
@@ -391,7 +394,7 @@
       if (!crossedFighter) this.separate();
       for (const p of this.players) {
         const opponent = this.players[1 - p.index];
-        p.facing = towards(p.x, opponent.x) || p.facing;
+        this.faceOpponent(p, opponent);
         this.advanceSummon(p, opponent);
         this.updateAction(p, opponent, impacts);
         this.updateSummon(p, opponent, impacts);
@@ -441,9 +444,11 @@
         p.buffer.delete("super");
         p.meter = 0;
         p.domainUsed = true;
-        const name = { pulse: "Zone", edge: "嵌合暗翳庭", prism: "无量空处", shear: "伏魔御厨子" }[p.id];
+        this.players.forEach(fighter => { fighter.guardRead = null; });
+        const name = { pulse: "Zone", edge: "真伪相爱", prism: "无量空处", shear: "伏魔御厨子" }[p.id];
         const action = { id: p.id + "Super", name, super: true, domain: true, facing: p.facing };
-        p.action = action;
+        p.facing = action.facing;
+      p.action = action;
         this.cutIn ??= { entries: [], elapsed: 0, duration: CONFIG.domain.intro };
         this.cutIn.entries.push({ player: p.index, action });
         this.emit("super", p, { name });
@@ -541,12 +546,17 @@
       return p.hp <= epsilon || p.boundUntil > this.now || p.reverse || p.clutched || p.knockdown || p.rise || p.landDown || p.stun || p.status.exhausted || p.emptyPending && !p.action;
     }
 
+    faceOpponent(p, opponent) {
+      if (p.action) p.facing = p.action.facing;
+      else if (!this.incapacitated(p) && !p.blockstun) p.facing = towards(p.x, opponent.x) || p.facing;
+    }
+
     control(p, opponent, input, flashing) {
       const s = p.status;
       const b = p.buffer;
       const h = input.held;
       const horizontalInput = horizontal(input);
-      p.facing = towards(p.x, opponent.x) || p.facing;
+      this.faceOpponent(p, opponent);
       p.guarding = false;
       p.crouching = h.has("down") && !p.y;
 
@@ -618,6 +628,7 @@
           p.meter -= CONFIG.skill.cost;
           p.abilityAt = this.now + CONFIG.skill.cooldown;
           if (p.id === "pulse") this.startAction(p, "pulseFront", p.facing, "skill");
+          else if (p.id === "edge") this.startAction(p, "enhance", p.facing, "skill");
           else if (p.id === "shear") this.startAction(p, "showcaseSlash", p.facing, "skill");
           else {
             const r = CONFIG.skill, mark = p.id === "prism";
@@ -721,7 +732,7 @@
         const wet = this.enabled("water") && !p.y && !p.domain && !opponent.domain && CONFIG.env.waterXs.some(x => Math.abs(x-p.x) <= CONFIG.env.waterWidth/2);
       if (wet && !horizontalInput && p.wetDirection) p.x = clamp(p.x + p.wetDirection * CONFIG.env.push * config.step, config.minX, config.maxX);
       p.wetDirection = wet ? horizontalInput : 0;
-      const speed = (wet ? CONFIG.env.waterBoost : 1) * (opponent.domain && opponent.id === "edge" ? CONFIG.domain.shadowSpeed : 1) * fighters[p.id].speed * (p.energy < config.lowEnergy ? 0.8 : 1) * (s.armor ? 1.25 : 1);
+      const speed = (wet ? CONFIG.env.waterBoost : 1) * (opponent.domain && opponent.id === "shadow" ? CONFIG.domain.shadowSpeed : 1) * fighters[p.id].speed * (p.energy < config.lowEnergy ? 0.8 : 1) * (s.armor ? 1.25 : 1);
         p.x = clamp(p.x + horizontalInput * speed * config.step * (p.y ? 0.83 : 1), config.minX, config.maxX);
         p.walking = !!horizontalInput;
       }
@@ -729,14 +740,15 @@
 
     startAction(p, id, facing = p.facing, inputKey = "attack") {
       const m = moves[id];
-      if (p.energy < (m.cost || 0) - epsilon) {
+      const cost = this.enabled("skills") && inputKey === "skill" ? 0 : m.cost || 0;
+      if (p.energy < cost - epsilon) {
         p.status.energyFlash = 0.35;
         this.emit("energy", p);
         return false;
       }
-      if (m.cost) this.spend(p, m.cost);
+      if (cost) this.spend(p, cost);
       if (m.super) p.meter = 0;
-      if (m.cooldown) p.abilityAt = this.now + m.cooldown;
+      if (m.cooldown && !(this.enabled("skills") && inputKey === "skill")) p.abilityAt = this.now + m.cooldown;
       if (m.dashCooldown) p.dashAt = this.now + m.dashCooldown;
       const normal = /^(prism|shear|edge|pulse)([12345]|Front|Air|Low|Branch)$/.test(id);
       const sharpened = p.status.upgrade > 0 && (normal || id.startsWith("draw"));
@@ -930,12 +942,15 @@
         a.relicHit = true;
         this.strikeRelic(p, a.facing, 610, a.slam ? 55 : 235);
       }
-      if (a.age >= (a.landed ? a.landed + a.recovery : a.startup + a.active + a.recovery) - epsilon) p.action = null;
+      if (a.age >= (a.landed ? a.landed + a.recovery : a.startup + a.active + a.recovery) - epsilon) {
+        p.action = null;
+        this.faceOpponent(p, opponent);
+      }
     }
 
     inRange(x, y, facing, a, target) {
       const dx = (target.x - x) * facing;
-      if (dx < -16 || dx > a.range + epsilon) return false;
+      if (dx < -CONFIG.facingTolerance || dx > a.range + epsilon) return false;
       if (a.grab) return target.y <= 1;
       if (a.slam) return y - target.y <= a.maxY && target.y - y <= 42;
       if (a.dive) return target.y <= y + 88 && y - target.y <= 85;
@@ -1043,7 +1058,7 @@
       const t = config.diagonal;
       const angle = (powered ? t.poweredAngle : t.angle) * Math.PI / 180;
       if (a.line === "horizontal") {
-        const line = { x: 0, y: 27, x2: config.width, y2: 27, width: 10, facing: a.facing, horizontal: true };
+        const line = { origin: p.x, x: 0, y: 27, x2: config.width, y2: 27, width: 10, facing: a.facing, horizontal: true };
         const warning = this.effect("horizontal-warning", p, line.x, line.y, a.startup, line);
         this.pending.push({ type: "line", due: this.now + a.startup, source: p, move: a,
           line, warning, field: powered, facing: a.facing });
@@ -1055,7 +1070,7 @@
       const x = target.x + slope * centerHeight;
       const x2 = x - slope * y2;
       const delay = powered ? t.poweredDelay : t.delay;
-      const line = { x, y: 0, x2, y2, width: powered ? 25 : 21, facing: a.facing,
+      const line = { origin: p.x, x, y: 0, x2, y2, width: powered ? 25 : 21, facing: a.facing,
         aimX: target.x, aimY: centerHeight };
       const warning = this.effect("diagonal", p, x, 0, delay, line);
       this.pending.push({ type: "line", due: this.now + delay, source: p,
@@ -1067,7 +1082,7 @@
       const blue = a.projectile === "blueOrb";
       const violet = a.projectile === "violetOrb";
       const projectile = {
-        type: a.projectile, x: p.x + 30 * a.facing, y: beam ? 60 : 29, radius: beam ? 63 : blue ? 11 : 14,
+        type: a.projectile, origin: p.x, x: p.x + 30 * a.facing, y: beam ? 60 : 29, radius: beam ? 63 : blue ? 11 : 14,
         life: beam ? 1.2 : blue ? 1.55 : .68, facing: a.facing, owner: p.index,
         speed: beam ? 1430 : blue ? 365 : violet ? 605 : 590,
         move: { ...a, level: "mid" }, field: false,
@@ -1085,6 +1100,8 @@
         q.x += q.speed * q.facing * dt;
         q.life -= dt;
         const collides = (x, y, h) =>
+          (x - q.origin) * q.facing >= -CONFIG.facingTolerance &&
+          (x - previous) * q.facing >= -CONFIG.facingTolerance &&
           x >= Math.min(previous, q.x) - q.radius && x <= Math.max(previous, q.x) + q.radius &&
           q.y + q.radius >= y + 3 && q.y - q.radius <= y + h;
         if (collides(target.x, target.y, target.crouching ? 60 : 105) && !this.invulnerable(target)) {
@@ -1141,8 +1158,8 @@
       for (const p of this.players) {
         const opponent = this.players[1-p.index], domain = p.domain;
         if (!domain) continue;
-        if (this.now >= domain.until || !p.hp) { p.domain = null; continue; }
-        if (this.now < domain.next || (p.id !== "edge" && p.id !== "shear")) continue;
+        if (this.now >= domain.until || !p.hp) { p.domain = null; this.players.forEach(fighter => { fighter.guardRead = null; }); continue; }
+        if (this.now < domain.next || p.id !== "shear") continue;
         const shadow = p.id === "edge";
         domain.next += shadow ? d.shadowInterval : d.slashInterval;
         const facing = towards(p.x, opponent.x) || p.facing;
@@ -1167,6 +1184,7 @@
     }
 
     lineHits(line, target) {
+      if (line.origin !== undefined && (target.x-line.origin)*line.facing < -CONFIG.facingTolerance) return false;
       if (line.horizontal) return target.y + 6 <= line.y + line.width;
       const low = target.y + 6;
       if (low > line.y2) return false;
@@ -1260,19 +1278,20 @@
         if (!this.lastTrain && action && m.id.startsWith(source.id) &&
           /(?:1|2|3|Front|Low|Air|Late)$/.test(m.id)) {
           const read = target.guardRead;
-          if (read?.move === m.id && read.until >= this.now) {
+          const count = read?.move === m.id && read.until >= this.now ? read.count + 1 : 1;
+          if (count >= CONFIG.guardRead.repetitions) {
             target.guardRead = null;
             target.readSuccessUntil = this.now + .55;
             target.blockstun = 0;
             source.action = null;
-            source.stun = Math.max(source.stun, .32);
+            source.stun = Math.max(source.stun, CONFIG.guardRead.stagger);
             source.linkUntil = 0;
             source.buffer.clear();
             this.effect("parry", target, x, y, .32);
-            this.emit("parry", target, { target: source.index, move: m.id });
+            this.emit("guard-read", target, { target: source.index, move: m.id });
             return;
           }
-          target.guardRead = { move: m.id, until: this.now + 2.4 };
+          target.guardRead = { move: m.id, count, until: this.now + CONFIG.guardRead.memory };
         }
         target.blockstun = Math.max(target.blockstun, m.super ? .23 : .15);
         this.push(source, target, facing, m.line === "horizontal" ? 0 : 29);
@@ -1306,6 +1325,10 @@
       const scale = m.unscaled ? 1 : getScale(target.combo);
       target.guardRead = null;
       this.damage(source, target, m, (m.damage + (impact.counter ? m.counterBonus : 0) + (impact.punish ? m.punishBonus : 0)) * scale, impact.sourceMeterLocked, impact.targetMeterLocked);
+      if (source.id === "edge" && source.domain && action?.inputKey === "attack" && !m.super) {
+        this.damage(source,target,{super:true},m.damage * CONFIG.yuta.followDamage);
+        this.effect("hit",source,x,y,CONFIG.hitstop.flashLife,{facing});
+      }
       target.combo++;
       this.trackPressure(target);
       if (this.endLongCombo(source, target, facing)) {
@@ -1415,7 +1438,7 @@
       if ((this.enabled("blackFlash") || source.id === "pulse") && action && !m.grab && !m.antiAir && !m.slam && m.damage && !m.super && !action.flashOpened) {
         action.flashOpened = true;
         source.status.blackFlash = {
-          since: this.now, opens: this.now + config.flashOpen, closes: this.now + config.flashClose,
+          originFacing: facing, since: this.now, opens: this.now + config.flashOpen, closes: this.now + config.flashClose,
           key: action.inputKey, move: m, x, y, bounce,
           ...(this.enabled("blackFlash") ? { key: "attack", startedAt: action.startedAt, opens: this.now - CONFIG.blackFlash.pre,
             closes: this.now + (source.id === "pulse" ? CONFIG.blackFlash.pulseWindow : CONFIG.blackFlash.window) * (source.id === "pulse" && source.domain ? 2 : 1) * (source.flashBonus ?? 1) } : {}),
@@ -1447,6 +1470,7 @@
         amount *= (source.attackBonus ?? 1) * CONFIG.damageScale * (1 + this.resources.pressure(target) * CONFIG.gamble.damageBonus);
         if (target.reverse && amount > 0) {
           target.reverse = null;
+          target.guardRead = null;
           target.stun = Math.max(target.stun, CONFIG.reverse.stun);
           this.emit("reverse-break", target);
         }
@@ -1531,6 +1555,7 @@
     prepareBlackFlash(source, target) {
       const window = source.status.blackFlash;
       if (!window || window.checked) return;
+      if (window.originFacing && (target.x-source.x)*window.originFacing < -CONFIG.facingTolerance) return;
       const input = source.buffer.get(window.key);
       if (!input || input.time <= (window.startedAt ?? window.since) + epsilon) return;
       if (this.enabled("blackFlash") && source.attackGap < CONFIG.blackFlash.gap) return;
@@ -1550,6 +1575,7 @@
     }
 
     applyBlackFlash({ source, target, window }) {
+      if (window.originFacing && (target.x-source.x)*window.originFacing < -CONFIG.facingTolerance) return;
       if (target.comboFall || target.comboRecovering && target.wakeProtection > epsilon) return;
       source.status.blackFlashResult = "黑闪";
       source.flashResultUntil = this.now + .75;

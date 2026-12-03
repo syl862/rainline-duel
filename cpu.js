@@ -4,7 +4,8 @@
 
   class CPU {
     constructor(difficulty='normal') {
-      this.normal=difficulty==='normal';
+      this.normal=difficulty!=='easy';
+      this.difficulty=difficulty;
       this.seed=this.normal?8671:4951;
       this.player=null;
       this.history=[];
@@ -22,6 +23,67 @@
     }
 
     read(match,index=1) {
+      const intent=this.choose(match,index);
+      if(!match.enabled('ai') || match.phase!=='fight') return intent;
+      const me=match.players[index], foe=match.players[1-index], now=match.now;
+      const gap=Math.abs(foe.x-me.x);
+      const facing=Math.sign(foe.x-me.x)||me.facing;
+      const near=gap<=Math.min(ranges[me.id],Fight.moves[me.id+'1'].range)-9 && Math.abs(me.y-foe.y)<68;
+      const ready=!match.incapacitated(me)&&!me.action&&!me.blockstun;
+      this.decision=[...intent.pressed,...intent.held].join(', ')||'wait';
+      this.rejection=!ready ? 'action or recovery' : '';
+      if(!ready) {this.wasStunned=me.stun>0||this.wasStunned;return intent;}
+      if(this.wasStunned) {
+        this.wasStunned=false;
+        this.counterAt=this.random()<.65 ? now+.30+this.random()*.30 : Infinity;
+      }
+      const repeat=foe.guardRead;
+      if(repeat?.count>=2&&repeat.until>now&&repeat.move.startsWith(me.id)&&near) {
+        this.decision='vary attack';this.lastAttackDecision=now;
+        return gap<55&&foe.guarding ? {held:new Set(),pressed:new Set(['grab'])} :
+          {held:new Set(['down']),pressed:new Set(['attack'])};
+      }
+      const validSkill=me.meter>=Fight.CONFIG.skill.cost&&now>=me.abilityAt&&!me.y;
+      if(intent.pressed.has('skill')&&!validSkill) {
+        intent.pressed.delete('skill');
+        intent.held.delete('skill');
+        this.rejection='skill CE or cooldown';
+      }
+      if(intent.pressed.has('super')&&(me.domainUsed||me.meter<(me.domainCost??100)||me.y)) {
+        intent.pressed.delete('super');intent.held.delete('super');this.rejection='domain unavailable';
+      }
+      if(intent.held.has('guard')||intent.held.has('ce')||intent.pressed.has('ce'))return intent;
+      if(!near) {
+        if(intent.pressed.has('attack'))intent.pressed.delete('attack');
+        if(!intent.pressed.size || intent.pressed.has('skill')){
+          intent.held.delete('left');intent.held.delete('right');
+          intent.held.add(facing<0?'left':'right');this.decision='approach';
+        }
+        return intent;
+      }
+      if(me.y&&me.facing!==facing) return {held:new Set(),pressed:new Set()};
+      if(now<(this.fallbackAt??0)) return intent;
+      this.fallbackAt=now+.10;
+      const action=foe.action;
+      const threatens=action?.damage&&action.phase==='startup'&&Math.abs(me.y-foe.y)<70&&
+        match.inRange(foe.x,foe.y,action.facing,action,me);
+      if(threatens && this.threat?.respond && now-this.threat.seen>=this.reaction) {
+        this.decision='defend';
+        return {held:new Set(action.level==='low'?['guard','down']:['guard']),pressed:new Set()};
+      }
+      if(intent.pressed.has('super')) return intent;
+      const punish=(action?.phase==='recovery'&&!action.connected&&this.random()<.70)||now>=(this.counterAt??Infinity);
+      const due=now-(this.lastAttackDecision??-Infinity)>=(this.difficulty==='hard'?.55:this.normal?.9:1.1);
+      if(punish || due || intent.pressed.has('attack')||intent.pressed.has('grab')||intent.pressed.has('skill')) {
+        this.counterAt=Infinity;
+        this.lastAttackDecision=now;
+        this.decision=punish?'counter':'attack';
+        if(punish||due) return {held:new Set(),pressed:new Set(['attack'])};
+      }
+      return intent;
+    }
+
+    choose(match,index=1) {
       const held=new Set(), pressed=new Set();
       const input={held,pressed};
       if(match.phase!=='fight') return input;
@@ -55,8 +117,8 @@
         this.threat=source?{source,seen:now,respond:this.random()<(this.normal?.84:.36)}:null;
       }
       const ai=match.enabled('ai')&&Fight.CONFIG.ai;
-      if(ai&&!this.personality) {
-        this.personality=['aggressive','careful','punish'][Math.floor(Math.random()*3)];
+      if(ai&&this.reaction==null) {
+        this.personality??=['aggressive','careful','punish'][Math.floor(Math.random()*3)];
         this.reaction=ai.reactionMin+(ai.reactionMax-ai.reactionMin)*this.random();
       }
       if(ai&&opponent.action&&this.observed!==opponent.action) {
@@ -117,11 +179,7 @@
         if(!me.domainUsed&&me.meter>=(me.domainCost??100)&&gap<260) {pressed.add('super');return input;}
         const jumps=this.history.filter(kind=>kind==='jump').length;
         if(jumps>this.history.length*ai.jumpRatio&&opponent.y>65&&gap<120) {pressed.add('up');return input;}
-        if(this.personality==='punish'&&(!opponent.action||opponent.action.phase!=='recovery')&&gap<145) {
-          if(opponent.action)held.add('guard');
-          else held.add(backward);
-          return input;
-        }
+        
       }
       if(match.relic) {
         const ball=match.relic;

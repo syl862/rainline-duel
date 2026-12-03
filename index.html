@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100c10">
   <title>咒术回站</title>
-  <link rel="stylesheet" href="style.css?v=showcase1">
-  <script src="combat.js?v=showcase1" defer></script>
+  <link rel="stylesheet" href="style.css?v=repair1">
+  <script src="combat.js?v=repair1" defer></script>
   <script src="fighter-art.js?v=palm2" defer></script>
   <script src="skill-art.js?v=palm2" defer></script>
-  <script src="stage.js?v=showcase1" defer></script>
-  <script src="cpu.js?v=showcase1" defer></script>
-  <script src="app.js?v=showcase1" defer></script>
+  <script src="stage.js?v=repair1" defer></script>
+  <script src="cpu.js?v=repair1" defer></script>
+  <script src="app.js?v=repair1" defer></script>
 </head>
 <body>
   <main class="shell">
@@ -45,6 +45,7 @@
             <legend>电脑难度</legend>
             <label><input type="radio" name="difficulty" value="easy"> 简单</label>
             <label><input type="radio" name="difficulty" value="normal" checked> 普通</label>
+              <label><input type="radio" name="difficulty" value="hard">困难</label>
           </fieldset>
         </div>
         <fieldset id="player-roster" class="roster"><legend>玩家 1</legend><div id="player-one-roster" class="cards"></div></fieldset>
@@ -56,6 +57,7 @@
         </div>
       </section>
 
+      <pre id="debug-panel" hidden style="position:absolute;z-index:8;top:4rem;left:.5rem;max-height:70%;overflow:auto;background:#07101eea;color:#bff;padding:.5rem;pointer-events:none;font-size:11px"></pre>
       <section id="hud" class="hud" aria-label="战况" hidden></section>
       <div id="touch-controls" class="touch-controls" hidden></div>
       <button id="pause-match" class="pause-button chip" type="button" hidden>暂停 Esc</button>

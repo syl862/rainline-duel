@@ -260,6 +260,10 @@ test("Prism can launch, cross up, dive into one bounce, and ground the opponent"
   }
   step(m, "dash");
   advance(m, 27);
+  while(m.players[0].action) {
+    assert.equal(m.players[0].facing, m.players[0].action.facing);
+    step(m);
+  }
   assert(m.players[0].x > m.players[1].x);
   assert.equal(m.players[0].facing, -1);
   step(m, "up");
@@ -876,12 +880,17 @@ test("holding guard after Gojo's third palm blocks the next opening palm", () =>
   assert(blocked);
 });
 
-test("blocking two identical openers creates a real punish for every fighter", () => {
+test("blocking three identical openers creates a real punish for every fighter", () => {
   for (const id of Object.keys(fighters)) {
     const m = pair(id, "pulse", 985, 1035);
     step(m, "attack", "", "", "guard");
     advance(m, 65, "", "guard");
     assert.equal(m.players[1].guardRead.move, id + "1");
+    m.players[0].x=985; m.players[1].x=1035;
+    step(m,"attack","","","guard");
+    advance(m,65,"","guard");
+    assert.equal(m.players[1].guardRead.count,2);
+    m.players[0].x=985; m.players[1].x=1035;
     step(m, "attack", "", "", "guard");
     for(let i=0;i<30&&!m.players[1].readSuccessUntil;i++) step(m,"","","","guard");
     assert.ok(m.players[0].stun > .25, id);
@@ -905,7 +914,7 @@ test("showcase CE tap, long press and interrupted channel settle exactly once", 
   const [p,q] = m.players;
   step(m,"ce","ce");
   step(m);
-  assert.equal(p.hp,90);
+  assert.equal(p.hp,315);
   assert.equal(p.meter,45);
   advance(m,35,"ce");
   assert.ok(p.reverse);
@@ -915,7 +924,7 @@ test("showcase CE tap, long press and interrupted channel settle exactly once", 
   assert.equal(p.stun,2.5);
   assert.equal(p.meter,4);
   advance(m,300);
-  assert.equal(p.hp,85);
+  assert.equal(p.hp,310);
   assert.equal(p.meter,4);
 });
 
@@ -952,4 +961,48 @@ test("showcase matches between CPU fighters finish without nonfinite state", () 
     }
     assert.notEqual(m.phase,"fight");
   }
+});
+
+test("direction regression: every melee and grab rejects a target behind the locked facing", () => {
+  const match = new Match(["pulse", "edge"]);
+  for (const [id, move] of Object.entries(moves)) {
+    if (!move.damage || !move.range || move.projectile || move.line) continue;
+    assert.equal(match.inRange(500, 0, 1, move, { x: 490, y: 0 }), false, id);
+    assert.equal(match.inRange(500, 0, 1, move, { x: 510, y: 0 }), true, id);
+  }
+});
+
+test("direction regression: crossing sides during startup preserves displayed facing", () => {
+  const match = pair("pulse", "shear", 500, 570);
+  const [a, b] = match.players;
+  step(match, "attack");
+  b.x = 450;
+  step(match);
+  assert.equal(a.facing, a.action.facing);
+});
+
+test("CPU regression: each personality attacks a stationary target inside its range", () => {
+  for(const personality of ["aggressive","careful","punish"]) {
+    const match = new Match(["pulse","edge"], {showcase:true});
+    match.entrance = 0;
+    match.players[0].x=600;
+    match.players[1].x=652;
+    const cpu=new CPU();
+    cpu.personality=personality;
+    let attacks=0;
+    for(let i=0;i<240;i++){
+      match.step([input(),cpu.read(match)]);
+      attacks+=match.events.filter(e=>e.type==="action"&&e.player===1).length;
+    }
+    assert.ok(match.players[0].hp < match.players[0].maxHP, personality + ": " + attacks + " actions, player took no damage");
+  }
+});
+
+test("showcase max HP is scaled without increasing CE capacity or attack damage", () => {
+  const m=new Match(["pulse","edge"], {showcase:true});
+  assert.equal(m.players[0].maxHP,350);
+  m.damage(m.players[0],m.players[1],moves.pulse1,10);
+  assert.equal(m.players[1].hp,345);
+  m.resources.gain(m.players[0],1000);
+  assert.equal(m.players[0].meter,100);
 });
