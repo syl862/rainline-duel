@@ -914,7 +914,7 @@ test("showcase CE tap, long press and interrupted channel settle exactly once", 
   const [p,q] = m.players;
   step(m,"ce","ce");
   step(m);
-  assert.equal(p.hp,315);
+  assert.equal(p.hp,225);
   assert.equal(p.meter,45);
   advance(m,35,"ce");
   assert.ok(p.reverse);
@@ -924,7 +924,7 @@ test("showcase CE tap, long press and interrupted channel settle exactly once", 
   assert.equal(p.stun,2.5);
   assert.equal(p.meter,4);
   advance(m,300);
-  assert.equal(p.hp,310);
+  assert.equal(p.hp,220);
   assert.equal(p.meter,4);
 });
 
@@ -1000,9 +1000,32 @@ test("CPU regression: each personality attacks a stationary target inside its ra
 
 test("showcase max HP is scaled without increasing CE capacity or attack damage", () => {
   const m=new Match(["pulse","edge"], {showcase:true});
-  assert.equal(m.players[0].maxHP,350);
+  assert.equal(m.players[0].maxHP,250);
   m.damage(m.players[0],m.players[1],moves.pulse1,10);
-  assert.equal(m.players[1].hp,345);
+  assert.equal(m.players[1].hp,245);
   m.resources.gain(m.players[0],1000);
   assert.equal(m.players[0].meter,100);
+});
+
+test("KO simulation advances by scaled dt and releases timeScale", () => {
+  const m = new Match(["pulse","edge"], {showcase:true});
+  m.entrance=0;
+  m.hitstop=.08;
+  m.finishRound(0,"ko");
+  const now=m.now;
+  advance(m,12);
+  assert.ok(Math.abs(m.now-now - 12*config.step*.3)<1e-8);
+  assert.equal(m.wins[0],1);
+  advance(m,40);
+  assert.equal(m.timing.timeScale,1);
+});
+
+test("long CE input with insufficient meter never pays the gamble cost", () => {
+  const m = new Match(["pulse","edge"], {showcase:true});
+  m.entrance=0;
+  const p=m.players[0];
+  const events=advance(m,45,"ce");
+  assert.ok(events.some(e=>e.type==="ce-denied"&&e.reason==="meter"));
+  step(m);
+  assert.equal(p.hp,p.maxHP);
 });

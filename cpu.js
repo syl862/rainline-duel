@@ -38,7 +38,7 @@
         this.counterAt=this.random()<.65 ? now+.30+this.random()*.30 : Infinity;
       }
       const repeat=foe.guardRead;
-      if(repeat?.count>=2&&repeat.until>now&&repeat.move.startsWith(me.id)&&near) {
+      if(Fight.CONFIG.features.guardRead&&repeat?.count>=2&&repeat.until>now&&repeat.move.startsWith(me.id)&&near) {
         this.decision='vary attack';this.lastAttackDecision=now;
         return gap<55&&foe.guarding ? {held:new Set(),pressed:new Set(['grab'])} :
           {held:new Set(['down']),pressed:new Set(['attack'])};
@@ -72,6 +72,16 @@
         return {held:new Set(action.level==='low'?['guard','down']:['guard']),pressed:new Set()};
       }
       if(intent.pressed.has('super')) return intent;
+      const repeated=this.history.slice(-4);
+      if(near&&me.y===0&&action?.damage&&action.phase==="startup"&&
+        repeated.length===4&&repeated.every(kind=>kind==="strike")&&
+        now>=(this.rhythmGuardAt??0)&&this.random()<(this.personality==="careful"?.7:.45)){
+        this.rhythmGuardAt=now+.55;
+        this.guardUntil=now+.18;
+        this.crouch=action.level==="low";
+        this.decision="defend repeated strike";
+        return {held:new Set(this.crouch?["guard","down"]:["guard"]),pressed:new Set()};
+      }
       const punish=(action?.phase==='recovery'&&!action.connected&&this.random()<.70)||now>=(this.counterAt??Infinity);
       const due=now-(this.lastAttackDecision??-Infinity)>=(this.difficulty==='hard'?.55:this.normal?.9:1.1);
       if(punish || due || intent.pressed.has('attack')||intent.pressed.has('grab')||intent.pressed.has('skill')) {

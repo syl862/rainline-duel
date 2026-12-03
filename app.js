@@ -40,14 +40,25 @@
   let match = null;
   let cpu = null;
   let campaign = null;
-  let difficulty = "normal";
+  function preference(key, fallback) {
+    try { return window.localStorage?.getItem("station."+key) ?? fallback; }
+    catch { return fallback; }
+  }
+  function savePreference(key, value) {
+    try { window.localStorage?.setItem("station."+key, String(value)); }
+    catch { /* Storage can be disabled in embedded browsers. */ }
+  }
+  let difficulty = preference("difficulty", "normal");
   let paused = false;
   let clock = null;
-  let music = false;
-  let sound = true;
+  let quality = preference("quality","auto");
+  let averageFrame = 1/60;
+  let music = preference("music","false") === "true";
+  let sound = preference("sound","true") === "true";
   let audio = null;
   let nextNote = 0;
   let noteIndex = 0;
+  let lastImpactSound = -Infinity;
 
   function addButton(parent, label, handler, className) {
     const button = document.createElement("button");
@@ -133,6 +144,12 @@
   }
 
   function clearInput() {
+    for (const p of match?.players ?? []) {
+      p.ceHeldAt = null;
+      p.ceHoldNotice = false;
+      p.buffer.clear();
+      p.wake.clear();
+    }
     keysDown.clear();
     for (const map of appliedKeys) map.clear();
     inputQueue.length = 0;
@@ -164,6 +181,7 @@
     cpu = null;
     paused = false;
     setScreen("select");
+    for(const radio of document.querySelectorAll?.('input[name="difficulty"]') ?? []) radio.checked=radio.value===difficulty;
     byId("opponent-roster").hidden = next === "train";
     byId("player-roster").hidden = false;
     byId("train-tip").hidden = next !== "train";
@@ -189,7 +207,7 @@
         '<div class="nameplate"><span><span class="side" id="side-' + side + '"></span> ' +
         '<span id="name-' + side + '"></span></span><span class="hp-text" id="hp-text-' + side + '"></span></div>' +
         '<div class="gauge" id="hp-' + side + '" role="meter" aria-label="生命" aria-valuemin="0"><div class="fill"></div></div>' +
-        '<div class="gauge energy" id="energy-' + side + '" role="meter" aria-label="咒力" aria-valuemin="0" aria-valuemax="100"><div class="fill"></div></div>' +
+        '<small class="resource-label">体力</small><div class="gauge energy" id="energy-' + side + '" role="meter" aria-label="咒力" aria-valuemin="0" aria-valuemax="100"><div class="fill"></div></div>' +
         '<p class="status" id="status-' + side + '"></p></div></div>';
     }
     function superMeter(side) {
@@ -219,8 +237,13 @@
   function statusText(player) {
     const status = player.status ?? {};
     const pieces = [];
+    if (player.ceNotice?.until > match.now) pieces.push(player.ceNotice.text);
     if (player.flashChain) pieces.push("黑闪 ×" + player.flashChain);
     if (player.wounds) pieces.push("裂伤 " + player.wounds);
+    if (player.ceHeldAt != null && !player.reverse) {
+      const progress=Math.min(1,(match.now-player.ceHeldAt)/Fight.CONFIG.input.tapMax);
+      pieces.push("反转准备 "+Math.round(progress*100)+"%");
+    }
     if (player.reverse) pieces.push("反转术式 " + Math.max(0, player.reverse.until - match.now).toFixed(1) + " 秒");
     if (player.guardRead?.until >= match.now) pieces.push("看破 " + player.guardRead.count + "/" + Fight.CONFIG.guardRead.repetitions + " · " + Fight.moves[player.guardRead.move].name);
     if (player.readSuccessUntil > match.now) pieces.push("看破成功");
@@ -270,11 +293,12 @@
       superMeter.classList.toggle("ready", charged);
       const key = side === 0 ? "空格 / X" : mode === "local" ? "小键盘 5 / ." : "";
       const buffered = player.buffer.has("super");
-      let text = "大招 " + Math.floor(player.meter) + "%";
+      let text = "咒力 · " + Math.floor(player.meter) + " / 100";
       if (player.action?.super) text = player.action.name;
       else if (charged) text = buffered ? "大招输入已缓冲" : "大招就绪" + (key ? " · " + key : "");
       else if (buffered && !player.status.summon) text = "大招未满 · " + Math.floor(player.meter) + "%";
       setText(byId("super-label-" + side), text);
+      energy.setAttribute("aria-label","体力 · 位移与旧版动作资源");
     }
     if (campaign) setText(byId("round-number"), "第 " + campaign.car + " 节车厢");
     if (match.lastTrain) {
@@ -297,6 +321,7 @@
   function startMatch(continueRun = false) {
     resumeAudio();
     difficulty = document.querySelector('input[name="difficulty"]:checked').value;
+    if (mode === "cpu") savePreference("difficulty",difficulty);
     const lite = mode === "train" && Fight.CONFIG.features.campaign;
     if (lite && !continueRun) campaign = { car: 1, upgrades: [], hp: Fight.CONFIG.maxHP * Fight.CONFIG.hpScale };
     if (!lite) campaign = null;
@@ -391,6 +416,8 @@
   function togglePause(lostFocus = false) {
     if (screen !== "fight" || match.phase !== "fight" || (lostFocus && paused)) return;
     paused = !paused;
+    if (paused) audio?.suspend?.().catch(() => {});
+    else resumeAudio();
     clearInput();
     if (paused) {
       showOverlay("对局暂停", lostFocus ? "窗口失去焦点" : "已暂停", "按 Esc 或选择继续对战。", [
@@ -426,6 +453,12 @@
   }
 
   function handleKey(event, down) {
+    if (down && event.code === "Escape" && screen === "fight" && match.timing.finish > 0) {
+      event.preventDefault();
+      match.timing.finish=0;
+      finishRound();
+      return;
+    }
     if (down && event.code === "Escape" && screen === "fight" && match.phase === "fight") {
       event.preventDefault();
       if (!event.repeat) togglePause();
@@ -435,7 +468,7 @@
     const side = bindings[0][event.code] ? 0 : mode === "local" && bindings[1][event.code] ? 1 : -1;
     if (side < 0 || (down && (event.ctrlKey || event.metaKey || event.altKey))) return;
     if (!down && !keysDown.has(event.code)) return;
-    if (down && event.code === "Space" && event.target instanceof HTMLElement && event.target.closest("button, input")) return;
+    if (down && event.target instanceof HTMLElement && event.target.closest("button, input")) arena.focus();
     event.preventDefault();
     if (event.repeat || down === keysDown.has(event.code)) return;
     if (down) keysDown.add(event.code);
@@ -465,7 +498,7 @@
   const audioManager = new AudioManager();
 
   function resumeAudio() {
-    if (!music && !sound) return;
+    if ((!music && !sound) || paused) return;
     const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
     if (!Audio) return;
     try {
@@ -510,7 +543,11 @@
     else if (events.some(event => event.type === "counter-cut")) playTone(62, .15, .095, "triangle");
     else if (events.some(event => event.type === "hit")) {
       const impact = events.find(event => event.type === "hit");
-      playTone(124 - Math.min(65,(impact.damage ?? 4) * 5), .12, .06, "triangle");
+      const now = audio?.currentTime ?? 0;
+      if(now - lastImpactSound >= .045){
+        lastImpactSound=now;
+        playTone(124 - Math.min(65,(impact.damage ?? 4) * 5), .12, .06, "triangle");
+      }
     }
     else if (events.some(event => event.type === "block" || event.type === "parry" || event.type === "guard-read")) playTone(370, 0.09, 0.03, "triangle");
     else if (events.some(event => event.type === "action" && event.move)) playTone(145, 0.06, 0.009, "triangle");
@@ -518,13 +555,14 @@
 
   let lastPositions;
   let lastFrame;
+  let finishAccumulator = 0;
 
-  const build = "repair1";
+  const build = "audit1";
   let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
   const trace = [];
   function snapshot() {
-    return { build, screen, phase: match?.phase, now: match?.now, time: match?.time, wins: match?.wins.slice(),
-      roster: fighterIds.slice(), distance: match && Math.abs(match.players[0].x-match.players[1].x),
+    return { build, screen, phase: match?.phase, paused, timeScale: paused || screen !== "fight" ? 1 : match?.timing.timeScale ?? 1, now: match?.now, time: match?.time, wins: match?.wins.slice(),
+      roster: fighterIds.slice(), fps:Math.round(1/averageFrame), quality, distance: match && Math.abs(match.players[0].x-match.players[1].x),
       players: match?.players.map(p=>({id:p.id,x:p.x,y:p.y,hp:p.hp,maxHP:p.maxHP,ce:p.meter,
         facing:p.facing,state:p.reverse?"reverse":p.stun?"stun":p.pose,stun:p.stun,guard:!!p.guarding,
         action:p.action?.id,lockedFacing:p.action?.facing,skillCooldown:Math.max(0,p.abilityAt-match.now)})),
@@ -536,14 +574,25 @@
     test:["localhost","127.0.0.1"].includes(window.location?.hostname)||window.location?.protocol==="file:" ? Object.freeze({
       place(side, coordinates) {const p=match.players[side]; for(const key of ["x","y","facing","meter"])if(Number.isFinite(coordinates[key]))p[key]=coordinates[key];},
       personality(value) {if(["aggressive","careful","punish"].includes(value))cpu.personality=value;},
-      seed(value) {cpu.seed=value>>>0;}
+      seed(value) {cpu.seed=value>>>0;},
+      setHealth(side, value) {
+        if (Number.isFinite(value) && match?.players[side]) {
+          const p=match.players[side];
+          p.hp=Math.max(0,Math.min(p.maxHP,value));
+        }
+      }
     }) : undefined }) });
   window.addEventListener("keydown",e=>{if(e.code==="F3"&&!e.repeat){e.preventDefault();debug=!debug;}});
   function frame(now) {
-    const elapsed = Math.max(0, (now - (lastFrame ?? now)) / 1000);
+    const elapsed = Math.max(0, Math.min(.1,(now - (lastFrame ?? now)) / 1000));
     lastFrame = now;
+    if(elapsed>0 && !document.hidden) averageFrame += (elapsed-averageFrame)*.035;
     if (screen === "fight" && match.timing.finish > 0) {
-      match.timing.finish = Math.max(0, match.timing.finish - elapsed);
+      finishAccumulator += elapsed;
+      while (finishAccumulator >= Fight.config.step && match.timing.finish > 0) {
+        match.step();
+        finishAccumulator -= Fight.config.step;
+      }
       if (!match.timing.finish) finishRound();
     }
     if (screen === "fight" && match.phase === "fight" && !paused) {
@@ -556,8 +605,12 @@
         const previous = match.players.map(p => ({ player:p, x:p.x, y:p.y }));
         match.step(inputs);
         lastPositions = match.hitstop > 0 || match.cutIn ? null : previous;
-        trace.push(...match.events.map(e=>({...e,at:match.now})));
+        trace.push(...match.events.map(e=>({...e,at:match.now,cpuDecision:e.player===1?cpu?.decision:undefined})));
         while (trace.length && trace[0].at < match.now - 5) trace.shift();
+        for (const event of match.events) if(event.type==="ce-denied") {
+          const p=match.players[event.player];
+          p.ceNotice={ text:event.reason==="hp"?"血量过低":"咒力不足", until: match.now+1 };
+        }
         playCombatSound(match.events);
       }
       updateHud();
@@ -568,7 +621,19 @@
     updateMusic();
     const interpolation = !paused && clock !== null && match?.phase === "fight" && lastPositions ?
       { previous:lastPositions, fraction: Math.max(0, Math.min(1, (now-clock)/stepMs)) } : null;
-    Stage.draw(stage, match, now / 1000, selection, sideName(1), interpolation);
+    if(stage.clientWidth){
+      const dpr=Math.min(2,window.devicePixelRatio||1);
+      const width=Math.round(stage.clientWidth*dpr);
+      const height=Math.round(width*Fight.config.height/Fight.config.width);
+      if(stage.width!==width||stage.height!==height){stage.width=width;stage.height=height;}
+    }
+    Stage.draw(stage, match, now / 1000, selection, sideName(1), interpolation, quality==="low" || (quality==="auto" && averageFrame>1/42));
+    const prompt=byId("round-prompt"), tips=byId("quick-keys");
+    const live=screen==="fight"&&!paused&&match?.phase==="fight";
+    prompt.hidden=!live||(!match.entrance&&match.roundTicks*Fight.config.step>=.65);
+    if(!prompt.hidden) setText(prompt,match.entrance?"READY":"FIGHT");
+    tips.hidden=!live;
+    if(live) setText(tips,"A / D 移动 · J 攻击 · U 技能 · I 防御"+(match.round<=2&&match.roundTicks*Fight.config.step<4?"　先按 J 试试":""));
     const panel=byId("debug-panel");
     panel.hidden=!debug;
     if(debug){const {events,...state}=snapshot();panel.textContent=JSON.stringify(state,null,1);}
@@ -605,8 +670,17 @@
   byId("selection-back").addEventListener("click", goHome);
   byId("start-match").addEventListener("click", () => startMatch());
   byId("pause-match").addEventListener("click", () => togglePause());
+  const qualityButton=byId("quality-toggle");
+  function showQuality(){ qualityButton.textContent=quality==="auto"?"画质：自动":"画质：低"; }
+  showQuality();
+  qualityButton.addEventListener("click",()=>{ quality=quality==="auto"?"low":"auto";savePreference("quality",quality);showQuality(); });
+  byId("music-toggle").textContent = music ? "音乐：开" : "开启音乐";
+  byId("sound-toggle").textContent = sound ? "音效：开" : "音效：关";
+  byId("music-toggle").setAttribute("aria-pressed",String(music));
+  byId("sound-toggle").setAttribute("aria-pressed",String(sound));
   byId("music-toggle").addEventListener("click", event => {
     music = !music;
+    savePreference("music",music);
     resumeAudio();
     event.currentTarget.setAttribute("aria-pressed", String(music));
     event.currentTarget.textContent = "音乐 · " + (music ? "开" : "关");
@@ -614,6 +688,7 @@
   });
   byId("sound-toggle").addEventListener("click", event => {
     sound = !sound;
+    savePreference("sound",sound);
     resumeAudio();
     event.currentTarget.setAttribute("aria-pressed", String(sound));
     event.currentTarget.textContent = "音效 · " + (sound ? "开" : "关");
@@ -622,9 +697,17 @@
   });
   window.addEventListener("keydown", event => handleKey(event, true));
   window.addEventListener("keyup", event => handleKey(event, false));
-  window.addEventListener("blur", () => togglePause(true));
+  window.addEventListener("blur", () => {
+    clearInput();
+    if (match?.timing.finish > 0) { match.timing.finish=0; finishRound(); }
+    else togglePause(true);
+  });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) togglePause(true);
+    if (document.hidden) {
+      clearInput();
+      if (match?.timing.finish > 0) { match.timing.finish=0; finishRound(); }
+      else togglePause(true);
+    }
   });
   requestAnimationFrame(frame);
 })();

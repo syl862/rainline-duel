@@ -20,13 +20,13 @@
     guardRead: { repetitions: 3, memory: 2.4, stagger: .32 },
     facingTolerance: .5,
     yuta: { followDamage: .5 },
-    hpScale: 3.5, maxHP: 100, maxCE: 100, initialCE: 20, damageScale: .5,
+    hpScale: 2.5, maxHP: 100, maxCE: 100, initialCE: 20, damageScale: .5,
     ceGain: { hit: 6, taken: 4, blackFlash: 12, gamble: 25 },
     gamble: { hp: 10, minHP: 30, cooldown: 3, threshold: .4, gainBonus: .8, damageBonus: .25 },
     reverse: { minCE: 30, maxCE: 60, channel: 2, ratio: .6, stun: 2.5 },
     blackFlash: { window: .10, pulseWindow: .16, pre: .03, gap: .18, timeout: 3, chain: 5,
       regular: [1.5,.2,2.3], pulse: [1.6,.25,2.6] },
-    features: { time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
+    features: { guardRead: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
       skills: true, domain: true, train: true, water: true, lights: true, props: true, audio: true, entrances: true, ai: true, campaign: true, touch: true },
     skill: { cost: 15, cooldown: 1.2, limit: 2, lifetime: 7, markDelay: 1.8, radius: 61, offset: 145, bind: 1, damage: 18, wound: 3, bonus: 12, comboSpeed: .06, comboCap: 5, comboTimeout: 2.5 },
     domain: { intro: .6, duration: 5, pulse: 6, shear: 4, freeze: 2.5, shadowSpeed: .6, shadowInterval: 1, shadowDamage: 8, slashInterval: .4, slashDamage: 2, pull: 68 },
@@ -40,6 +40,7 @@
       edge: [["里香，拜托了。","我准备好了。","来吧。"],["我还站得住。","好快。","得稳住。"],["结束了。","谢谢你，里香。","可以收手了。"]],
       prism: [["让我看看你的本事。","站台借我一下。","准备好了吗？"],["不错嘛。","这招挺快。","被抓到空隙了。"],["到此为止。","这次算我赢。","继续练吧。"]],
       shear: [["敢站到这里？","让我看看你的招。","来试试。"],["有点意思。","打中了啊。","继续。"],["就到这里。","分出胜负了。","退下吧。"]] } },
+    watchdog: { hitstop: .3, finish: 1, reverse: 2.5, domainGrace: 1 },
     finish: { scale: .3, final: .6, round: .3 },
   };
 
@@ -77,6 +78,11 @@
       if (held || pressed) p.ceHeldAt ??= m.now;
       if (held) {
         const r = CONFIG.reverse;
+        if (m.enabled("reverse") && m.now - p.ceHeldAt >= CONFIG.input.tapMax &&
+          p.meter < r.minCE && !p.ceHoldNotice) {
+          p.ceHoldNotice = true;
+          m.emit("ce-denied", p, { reason: "meter" });
+        }
         if (ready && m.enabled("reverse") && m.now - p.ceHeldAt >= CONFIG.input.tapMax &&
           (p.reverseUsed ?? 0) < (p.reverseLimit ?? 1) && p.meter >= r.minCE) {
           const cost = Math.min(r.maxCE, p.meter);
@@ -89,7 +95,9 @@
       } else if (p.ceHeldAt != null) {
         const tap = m.now - p.ceHeldAt < CONFIG.input.tapMax;
         p.ceHeldAt = null;
+        p.ceHoldNotice = false;
         const g = CONFIG.gamble;
+        if (tap && m.enabled("gamble") && p.hp / p.maxHP <= g.minHP / CONFIG.maxHP) m.emit("ce-denied", p, { reason: "hp" });
         if (ready && tap && m.enabled("gamble") && p.hp / p.maxHP > g.minHP / CONFIG.maxHP && m.now >= (p.gambleAt ?? 0)) {
           p.hp -= p.maxHP * g.hp / CONFIG.maxHP;
           p.gambleAt = m.now + g.cooldown;
@@ -346,8 +354,23 @@
     }
 
     step(inputs = []) {
+      this.checkTimers();
+      if (this.phase !== "fight" && this.timing.finish > 0) {
+        const dt = config.step * this.timing.timeScale;
+        this.now += dt;
+        this.fx.step(dt);
+        for (const p of this.players) this.advance(p, dt);
+        this.timing.finish = Math.max(0, this.timing.finish - config.step);
+        if (this.timing.finish <= epsilon) this.timing.finish = 0;
+        return;
+      }
       this.events = [];
       if (this.phase !== "fight") return;
+      if (this.entrance > epsilon) {
+        this.entrance = Math.max(0, this.entrance - config.step);
+        if (this.entrance <= epsilon) this.entrance = 0;
+        return;
+      }
       if (this.cutIn) {
         this.advanceCutIn();
         return;
@@ -546,6 +569,24 @@
       return p.hp <= epsilon || p.boundUntil > this.now || p.reverse || p.clutched || p.knockdown || p.rise || p.landDown || p.stun || p.status.exhausted || p.emptyPending && !p.action;
     }
 
+    checkTimers() {
+      const limits = CONFIG.watchdog;
+      const reset = (object, key, limit, fallback) => {
+        const value = object[key];
+        if (value == null || Number.isFinite(value) && value <= limit) return;
+        console.warn("Recovered invalid timer", key, value);
+        object[key] = fallback;
+      };
+      reset(this.timing, "hitstop", limits.hitstop, 0);
+      reset(this.timing, "finish", limits.finish, 0);
+      if (this.cutIn) reset(this.cutIn, "duration", Math.max(...Object.values(superCutIns),CONFIG.domain.intro)+limits.domainGrace, CONFIG.domain.intro);
+      for (const p of this.players) {
+        if (p.reverse) reset(p.reverse,"until",this.now+limits.reverse,this.now);
+        if (p.domain) reset(p.domain,"until",this.now+(CONFIG.domain[p.id]??CONFIG.domain.duration)+limits.domainGrace,this.now);
+        reset(p,"boundUntil",this.now+CONFIG.domain.freeze+limits.domainGrace,this.now);
+      }
+    }
+
     faceOpponent(p, opponent) {
       if (p.action) p.facing = p.action.facing;
       else if (!this.incapacitated(p) && !p.blockstun) p.facing = towards(p.x, opponent.x) || p.facing;
@@ -674,9 +715,10 @@
         return;
       }
 
-      if (b.has("up") && !air && (free || cancel(["edge3", "pulse3"]))) {
+      if (b.has("up") && (!air || this.enabled("input") && p.lastGroundAt != null && this.now-p.lastGroundAt <= CONFIG.input.coyote && p.vy <= 0 && !p.spentCoyote) && (free || cancel(["edge3", "pulse3"]))) {
         consume("up");
         p.action = null;
+        p.spentCoyote = true;
         p.vy = 550;
         p.y = 0.1;
         const jumpAttack = attack && attack.time >= this.now - config.inputBuffer;
@@ -840,10 +882,13 @@
       right.x = left.x + gap;
     }
 
-    advance(p) {
+    advance(p, dt = config.step) {
       if (p.clutched) return;
-      const dt = config.step;
-      if (!p.y) p.vy = Math.max(0, p.vy);
+      if (!p.y) {
+        p.lastGroundAt = this.now;
+        p.spentCoyote = false;
+        p.vy = Math.max(0, p.vy);
+      }
       if (p.y || p.vy > 0) {
         p.vy -= config.gravity * dt;
         p.y = Math.max(0, p.y + p.vy * dt);
@@ -1275,7 +1320,7 @@
       const x = target.x, y = target.y + 50;
       if (result === "block") {
         // A defender remembers the last basic strike they actually blocked.
-        if (!this.lastTrain && action && m.id.startsWith(source.id) &&
+        if (CONFIG.features.guardRead && !this.lastTrain && action && m.id.startsWith(source.id) &&
           /(?:1|2|3|Front|Low|Air|Late)$/.test(m.id)) {
           const read = target.guardRead;
           const count = read?.move === m.id && read.until >= this.now ? read.count + 1 : 1;
@@ -1691,6 +1736,8 @@
 
     finishRound(winner, reason) {
       this.winner = winner;
+      this.hitstop = 0;
+      this.cutIn = null;
       if (winner !== null && this.enabled("entrances")) this.say(this.players[winner], 2, CONFIG.finish.final);
       this.reason = reason;
       if (winner !== null) this.wins[winner]++;

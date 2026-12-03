@@ -96,7 +96,7 @@
     if(!armor&&!infinity)return;
     const tint=armor?'#ff56747b':'#71e9ff51';
     c.save();
-    ring(c,p.x,y-53,31,47,tint,1.2,t*.9,t*.9+1.76,-.15);
+    ring(c,p.x,y-53,22,33,tint,1.2,t*.9,t*.9+1.76,-.15);
     ring(c,p.x,y-53,31,47,tint,1.2,t*.9+Math.PI,t*.9+Math.PI+1.12,-.15);
     c.restore();
   }

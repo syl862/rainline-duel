@@ -1,0 +1,1 @@
+{"name":"jujutsu-station","private":true,"scripts":{"test":"node --test rules.test.cjs entry.test.cjs && python audit-browser.py"}}

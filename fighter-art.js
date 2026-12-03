@@ -306,7 +306,8 @@
   let atlas;
   if(typeof Image!=='undefined'){
     atlas=new Image();
-    atlas.src='assets/fighter-sprites.png';
+    atlas.onerror=()=>console.error('Game artwork failed to load','assets/fighter-sprites.png');
+    atlas.src='assets/fighter-sprites.png?v=audit1';
   }
 
   function segmentDistance(p,a,b){

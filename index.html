@@ -5,19 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100c10">
   <title>咒术回站</title>
-  <link rel="stylesheet" href="style.css?v=repair1">
-  <script src="combat.js?v=repair1" defer></script>
-  <script src="fighter-art.js?v=palm2" defer></script>
-  <script src="skill-art.js?v=palm2" defer></script>
-  <script src="stage.js?v=repair1" defer></script>
-  <script src="cpu.js?v=repair1" defer></script>
-  <script src="app.js?v=repair1" defer></script>
+  <link rel="stylesheet" href="style.css?v=audit1">
+  <script src="combat.js?v=audit1" defer></script>
+  <script src="fighter-art.js?v=audit1" defer></script>
+  <script src="skill-art.js?v=audit1" defer></script>
+  <script src="stage.js?v=audit1" defer></script>
+  <script src="cpu.js?v=audit1" defer></script>
+  <script src="app.js?v=audit1" defer></script>
 </head>
 <body>
   <main class="shell">
     <header class="masthead">
       <button id="home-button" class="brand" type="button"><span class="brand-mark" aria-hidden="true">◈</span> 咒术回站</button>
       <div class="audio-controls" aria-label="音频设置">
+        <button id="quality-toggle" class="chip" type="button">画质：自动</button>
         <button id="music-toggle" class="chip" type="button" aria-pressed="false">音乐 · 关</button>
         <button id="sound-toggle" class="chip" type="button" aria-pressed="true">音效 · 开</button>
       </div>
@@ -32,7 +33,7 @@
           <p class="title-copy">四位斗士在雨夜交手。先赢两回合即可拿下整场对决。</p>
           <div class="actions">
             <button id="cpu-mode" class="primary" type="button">挑战电脑</button>
-            <button id="local-mode" class="secondary" type="button">同键盘双人</button>
+            <button id="local-mode" class="secondary" type="button" title="建议使用小键盘，也支持 2P 备用键">同键盘双人</button>
             <button id="train-mode" class="secondary" type="button">末班车 Lite</button>
           </div>
         </div>
@@ -58,6 +59,8 @@
       </section>
 
       <pre id="debug-panel" hidden style="position:absolute;z-index:8;top:4rem;left:.5rem;max-height:70%;overflow:auto;background:#07101eea;color:#bff;padding:.5rem;pointer-events:none;font-size:11px"></pre>
+      <div id="round-prompt" class="round-prompt" hidden></div>
+      <div id="quick-keys" class="quick-keys" hidden></div>
       <section id="hud" class="hud" aria-label="战况" hidden></section>
       <div id="touch-controls" class="touch-controls" hidden></div>
       <button id="pause-match" class="pause-button chip" type="button" hidden>暂停 Esc</button>
@@ -71,10 +74,10 @@
       </section>
     </section>
 
-    <section class="keyboard" aria-labelledby="keys-title">
-      <div class="keyboard-title"><h2 id="keys-title">键位</h2><p>Esc 暂停或继续</p></div>
+    <details class="keyboard" aria-labelledby="keys-title">
+      <summary id="keys-title">完整键位 · Esc 暂停</summary>
       <div id="key-guide" class="key-guide"></div>
-    </section>
+    </details>
     <p id="announcement" class="sr-only" role="status" aria-live="polite"></p>
   </main>
 </body>

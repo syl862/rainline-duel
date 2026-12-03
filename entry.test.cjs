@@ -102,7 +102,7 @@ test("Last Train Lite advances after a fight and carries an upgrade", () => {
     app.tick(25,3);
     assert.ok(app.match.players[0].hp>50);
   }
-  assert.equal(app.match.players[1].hp,525);
+  assert.equal(app.match.players[1].hp,375);
   assert.equal(app.ids.get("round-number").textContent,"第 5 节车厢");
 });
 
@@ -118,8 +118,8 @@ test("entry runs local mirror play, both key layouts, pause, round win, rematch 
   app.click("start-match");
   app.tick();
   app.match.entrance=0;
-  assert.equal(app.ids.get("hp-text-0").textContent, "350 / 350");
-  assert.equal(app.ids.get("hp-text-1").textContent, "350 / 350");
+  assert.equal(app.ids.get("hp-text-0").textContent, "250 / 250");
+  assert.equal(app.ids.get("hp-text-1").textContent, "250 / 250");
   app.key("KeyD", true);
   app.key("ArrowLeft", true);
   app.tick(50, 12);
@@ -163,7 +163,7 @@ test("entry runs local mirror play, both key layouts, pause, round win, rematch 
   app.action("下一回合");
   app.tick();
   assert.equal(app.match.round, 2);
-  assert.equal(app.ids.get("hp-text-1").textContent, "350 / 350");
+  assert.equal(app.ids.get("hp-text-1").textContent, "250 / 250");
   winRound();
   assert.equal(app.match.phase, "match");
   app.action("再战");
@@ -243,4 +243,14 @@ test("single-player entry maps throw, Yuta enhancement, aerial slam and CE to li
   app.key("KeyL", false);
   app.tick(10, 2);
   assert.equal(player.meter, 30);
+});
+
+test("live CPU enters battle after the entrance timer and lands a hit", () => {
+  const app = browserFixture();
+  app.click("cpu-mode");
+  app.choose("two", "pulse");
+  app.click("start-match");
+  app.tick(50, 260);
+  assert.equal(app.match.entrance, 0);
+  assert.ok(app.match.players[0].hp < app.match.players[0].maxHP);
 });

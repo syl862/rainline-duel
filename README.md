@@ -72,3 +72,17 @@ Edge 从正式入口加载并绘制战场。浏览器自动化验证了镜像双
 五条普攻为掌推、微拉、震开，首掌距离 150，踏步掌含前移约 160，第三段前＋J 改为浮空。宿傩第一段命中后快按 J 接交叉斩，稍等再按 J 接更远但可挡的追斩。前＋U 用「捌」抓收招。伏魔御厨子开域自动斩两拍，第二拍后约一秒内再按空格可放可格挡的巨斩。
 
 连击补偿同时追踪短间隔的重开：有 0.25 秒连续可操作时间才清空。持续压制达到 2.2 秒后的命中，或第 8 次命中，会触发保护性摔地。五条第三掌震开后可以格挡下一掌。
+
+## 展示版检查
+
+打开 `index.html`，在「挑战电脑」下选择简单、普通或困难。A / D 移动，J 攻击，U 技能，I 防御。蓝色「体力」用于位移与部分兼容动作，底部紫色「咒力」用于技能、反转和领域。音量开关与难度会尽可能记忆。
+
+按 F3 或在网址加 `?debug=1` 打开调试面板。`window.__game.snapshot()` 返回当前状态副本，写入钩子仅限本地测试。
+
+在游戏目录安装 Python Playwright 和 Chromium，然后运行 `npm test`。该命令运行 Node 规则与入口测试，再运行真实 Chromium 键盘检查。若选择本机 Edge，可设置 `GAME_BROWSER=msedge`。使用 `AUDIT_MATRIX=0` 可跳过耗时的电脑矩阵和整场测试，使用 `GAME_URL` 指定线上或本地地址。
+
+```powershell
+python -m pip install playwright
+python -m playwright install chromium --only-shell
+npm test
+```
