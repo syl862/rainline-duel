@@ -1079,3 +1079,19 @@ test("Gojo buffers only within the new chain and restarts after the link expires
   step(m,"attack");
   until(m,"action","prism1");
 });
+
+test("showcase ratings include exact S/A boundaries and cap technique points",()=>{
+  assert.equal(Fight.Rating.grade(88),"S");
+  assert.equal(Fight.Rating.grade(87.999),"A");
+  assert.equal(Fight.Rating.grade(68),"A");
+  assert.equal(Fight.Rating.grade(67.999),"B");
+  const stats=new Fight.Rating(250);
+  stats.rounds=2;
+  stats.seconds=180;
+  stats.harm=125;
+  stats.flashes=8;
+  stats.chain=7;
+  stats.categories=new Set(Fight.Rating.categories);
+  stats.domain=true;
+  assert.deepEqual(stats.score(),{base:50,health:15,speed:5,technique:20,total:90,grade:"S"});
+});

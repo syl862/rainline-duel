@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100c10">
   <title>咒术回站</title>
-  <link rel="stylesheet" href="style.css?v=dir1">
-  <script src="combat.js?v=dir1" defer></script>
-  <script src="fighter-art.js?v=dir1" defer></script>
-  <script src="skill-art.js?v=dir1" defer></script>
-  <script src="stage.js?v=dir1" defer></script>
-  <script src="cpu.js?v=dir1" defer></script>
-  <script src="app.js?v=dir1" defer></script>
-  <script src="animation-inspector.js?v=dir1" defer></script>
+  <link rel="stylesheet" href="style.css?v=rating1">
+  <script src="combat.js?v=rating1" defer></script>
+  <script src="fighter-art.js?v=rating1" defer></script>
+  <script src="skill-art.js?v=rating1" defer></script>
+  <script src="stage.js?v=rating1" defer></script>
+  <script src="cpu.js?v=rating1" defer></script>
+  <script src="app.js?v=rating1" defer></script>
+  <script src="animation-inspector.js?v=rating1" defer></script>
 </head>
 <body>
   <main class="shell">
@@ -49,6 +49,7 @@
             <label><input type="radio" name="difficulty" value="normal" checked> 普通</label>
               <label><input type="radio" name="difficulty" value="hard">困难</label>
           </fieldset>
+          <p id="rating-best" hidden></p>
         </div>
         <fieldset id="player-roster" class="roster"><legend>玩家 1</legend><div id="player-one-roster" class="cards"></div></fieldset>
         <fieldset id="opponent-roster" class="roster"><legend id="opponent-label">对手</legend><div id="player-two-roster" class="cards"></div></fieldset>
@@ -70,6 +71,7 @@
           <p class="kicker" id="overlay-kicker"></p>
           <h2 id="overlay-title"></h2>
           <p id="overlay-copy"></p>
+          <section id="rating-summary" aria-label="战后统计"></section>
           <div id="overlay-actions" class="actions"></div>
         </div>
       </section>

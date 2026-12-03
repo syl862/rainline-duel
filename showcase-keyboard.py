@@ -58,3 +58,30 @@ if __name__ == "__main__":
                     page.clock.run_for(950)
             print(json.dumps({"player":p1,"cpu":p2,"cpuActionsAt4s":first["cpuActions"],"result":state(page)["wins"]}),flush=True)
         assert not errors
+
+        if os.getenv("TEST_RATING") == "1":
+            for name in ("win","loss","off"):
+                open_match(page,"cpu","pulse","edge")
+                if name=="off":
+                    page.evaluate("Fight.CONFIG.features.rating=false")
+                    page.locator("#home-button").click()
+                    page.locator("#cpu-mode").click()
+                    page.locator("#start-match").click()
+                    page.clock.run_for(950)
+                for r in range(2):
+                    if name=="loss":
+                        page.evaluate("__game.test.setHealth(0,0)")
+                    else:
+                        page.evaluate("()=>{__game.test.setHealth(1,1);__game.test.place(0,{x:500,y:0});__game.test.place(1,{x:550,y:0})}")
+                        page.keyboard.press("KeyJ")
+                    page.clock.run_for(1450)
+                    if r==0:
+                        page.locator("#overlay-actions button").first.click()
+                        page.clock.run_for(950)
+                assert state(page)["phase"]=="match",state(page)
+                assert state(page)["timeScale"]==1
+                assert page.locator(".rating-stamp").count()==int(name=="win"),name
+                if name=="loss":
+                    assert page.locator("#overlay-title").inner_text()=="败北"
+                print(json.dumps({"rating":name,"score":state(page)["wins"],"stamp":page.locator(".rating-stamp").all_inner_texts()}),flush=True)
+            assert not errors

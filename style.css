@@ -127,3 +127,12 @@ kbd { display: inline-block; color: #eef6ff; font-size: .77rem; background: #151
 .anim-inspector label,.anim-inspector button,.anim-inspector p { margin:.35rem; }
 .anim-inspector canvas { display:block; width:min(100%,620px); height:auto; }
 .quick-keys { white-space:pre-line; }
+#rating-summary { display:grid; gap:6px; margin:.5em 0; }
+#rating-summary:empty { display:none; }
+#rating-summary label { display:flex; gap:10px; justify-content:space-between; align-items:center; }
+#rating-summary meter { width:45%; }
+.rating-stamp { color:#c8f6ff; font-size:clamp(26px,5vw,52px); animation:rating-stamp .32s ease-out both; }
+.rating-stamp.skip-stamp {animation:none}
+.unused-move { opacity:.42; }
+#rating-best {font-size:.8rem;color:#b4d7eb}
+@keyframes rating-stamp { from { transform:scale(1.25); opacity:.15; } to {transform:scale(1); opacity:1;} }

@@ -38,6 +38,8 @@
   let mode = "cpu";
   let screen = "title";
   let match = null;
+  let rating = null;
+  let resultDelay = 0;
   let cpu = null;
   let campaign = null;
   function preference(key, fallback) {
@@ -194,6 +196,9 @@
     byId("mode-label").textContent = next === "cpu" ? "挑战电脑" : "同键盘双人";
     byId("opponent-label").textContent = next === "cpu" ? "选择电脑对手" : "玩家 2";
     byId("difficulty-controls").hidden = next !== "cpu";
+    const best = byId("rating-best");
+    best.hidden = next!=="cpu"||!Fight.CONFIG.features.rating;
+    if(!best.hidden)best.textContent="最高评级 · "+["easy","normal","hard"].map((k,i)=>["简单","普通","困难"][i]+" "+preference("rating."+k,"—")).join("　");
     if (next === "train") {
       byId("mode-label").textContent = "单人挑战 · 末班车";
       byId("start-match").focus();
@@ -335,6 +340,7 @@
     const roster = lite ? [selection[0], ["shear","edge","pulse","prism","shear"][campaign.car-1]] : lastTrain ? ["pulse", "shear"] : [...selection];
     match = new Fight.Match(roster, { lastTrain, showcase: !lastTrain, roundsToWin: lite ? 1 : Fight.config.roundsToWin });
     applyCampaign();
+    rating = (mode==="cpu"&&Fight.CONFIG.features.rating)||campaign ? new Fight.Rating(match.players[0].maxHP) : null;
     cpu = mode === "local" ? null : new CPU(lastTrain ? "normal" : difficulty);
     paused = false;
     setScreen("fight");
@@ -367,6 +373,7 @@
     byId("overlay-kicker").textContent = kind;
     byId("overlay-title").textContent = title;
     byId("overlay-copy").textContent = copy;
+    byId("rating-summary").replaceChildren();
     byId("announcement").textContent = title + "。" + copy;
     byId("pause-match").hidden = true;
     const buttons = byId("overlay-actions");
@@ -374,6 +381,39 @@
     actions.forEach(([label, callback], index) => addButton(buttons, label, callback, index === 0 ? "primary" : "secondary"));
     overlay.hidden = false;
     buttons.firstChild.focus();
+  }
+
+  function showRating(stats, won) {
+    const panel=byId("rating-summary");
+    const text=document.createElement("p");
+    text.textContent=["用时 "+Math.round(stats.seconds)+" 秒","受伤 "+Math.round(stats.damageRatio*100)+"%","黑闪 "+stats.flashes+" 次",
+      "最长连锁 "+stats.chain,"领域 "+(stats.domain?"命中":"未命中"), ...(stats.sweep?["2–0 完胜"]:[])].join(" · ");
+    if(mode==="cpu") text.textContent=({easy:"简单",normal:"普通",hard:"困难"})[difficulty]+" · "+Fight.fighters[match.players[0].id].name+" · "+text.textContent;
+    if (won) {
+      const score=stats.score();
+      const stamp=document.createElement("strong");stamp.className="rating-stamp";stamp.textContent=score.grade+" · "+score.total.toFixed(1);
+      panel.append(stamp);
+      const r=Fight.CONFIG.rating;
+      for(const [name,value,max] of [["基础",score.base,r.base],["生命",score.health,r.health],["速度",score.speed,r.speed],["技巧",score.technique,20]]) {
+        const row=document.createElement("label");
+        row.textContent=name+" "+value.toFixed(1)+" / "+max;
+        const meter=document.createElement("meter");meter.max=max;meter.value=value;
+        row.append(meter);panel.append(row);
+      }
+      if ("BAS".indexOf(score.grade)>"BAS".indexOf(preference("rating."+difficulty,"—"))) savePreference("rating."+difficulty,score.grade);
+    }
+    panel.append(text);
+    if (mode==="cpu") {
+      const moves=document.createElement("p");
+      for(const category of Fight.Rating.categories) {
+        const tag=document.createElement("span");
+        const hit=stats.categories.has(category);
+        tag.textContent=(hit?"✓ ":"○ ")+category+"　";
+        if(!hit)tag.className="unused-move";
+        moves.append(tag);
+      }
+      panel.append(moves);
+    }
   }
 
   function finishRound() {
@@ -390,19 +430,26 @@
     }[match.reason] ?? (tied ? "双方打成平局" : "回合结束");
     if (campaign && match.phase === "match") {
       if (match.winner !== 0 || campaign.car === Fight.CONFIG.campaign.cars) {
-        showOverlay("末班车 Lite", match.winner === 0 ? "通关" : "挑战结束", "第 " + campaign.car + " 节车厢", [["返回首页", goHome]]);
+        showOverlay("末班车 Lite", match.winner === 0 ? "通关" : "挑战结束", "第 " + campaign.car + " 节车厢 · 已通过 "+(match.winner===0?campaign.car:campaign.car-1)+" 节", [["返回首页", goHome]]);
+        if(rating)showRating(rating,false);
       } else {
         const pool = [["attack","攻击 +15%"],["gain","咒力获取 +30%"],["flash","黑闪窗口 +40%"],["hp","最大生命 +15%"],["reverse","额外一次反转术式"],["domain","领域门槛 80"]].filter(([id])=>id!=="domain"||!campaign.upgrades.includes(id));
         for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
         showOverlay("车厢通过","选择强化","恢复 30% 最大生命",pool.slice(0,3).map(([id,label])=>[label,()=>{
           const p=match.players[0];
           campaign.hp=p.hp+p.maxHP*Fight.CONFIG.campaign.heal;
-          campaign.upgrades.push(id);campaign.car++;startMatch(true);
+          const totals=rating;
+          campaign.upgrades.push(id);campaign.car++;startMatch(true);rating=totals;
         }]));
       }
       return;
     }
     if (match.phase === "match") {
+      if(mode==="cpu"&&rating) {
+        showOverlay("对局结束",match.winner===0?"胜利":"败北",reason+" · "+score,[["再战",startMatch],["返回标题",goHome]]);
+        showRating(rating,match.winner===0);
+        return;
+      }
       showOverlay("对局结束", victor + " 获胜", reason + " · " + score, [
         ["再战", startMatch], [match.lastTrain ? "挑战说明" : "重新选角", () => selectMode()], ["返回首页", goHome]
       ]);
@@ -581,7 +628,7 @@
   let lastFrame;
   let finishAccumulator = 0;
 
-  const build = "dir1";
+  const build = "rating1";
   let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
   const trace = [];
   function snapshot() {
@@ -617,7 +664,14 @@
         match.step();
         finishAccumulator -= Fight.config.step;
       }
-      if (!match.timing.finish) finishRound();
+      if (!match.timing.finish) {
+        if(mode==="cpu"&&rating&&match.phase==="match") resultDelay=Fight.CONFIG.rating.resultDelay;
+        else finishRound();
+      }
+    }
+    if(screen==="fight"&&resultDelay>0){
+      resultDelay=Math.max(0,resultDelay-elapsed);
+      if(resultDelay===0)finishRound();
     }
     if (screen === "fight" && match.phase === "fight" && !paused) {
       clock ??= now;
@@ -628,6 +682,7 @@
         if (cpu && !match.cutIn && !match.entrance && match.hitstop <= 0) inputs[1] = cpu.read(match, 1);
         const previous = match.players.map(p => ({ player:p, x:p.x, y:p.y }));
         match.step(inputs);
+        rating?.collect(match.events, Fight.config.roundTime - match.time, match.phase==="match"&&match.wins[0]===2&&match.wins[1]===0);
         lastPositions = match.hitstop > 0 || match.cutIn ? null : previous;
         trace.push(...match.events.map(e=>({...e,at:match.now,cpuDecision:e.player===1?cpu?.decision:undefined})));
         while (trace.length && trace[0].at < match.now - 5) trace.shift();
@@ -721,7 +776,11 @@
     if (sound) playTone(390, 0.06, 0.03);
     if (screen === "fight" && match.phase === "fight" && !paused) arena.focus();
   });
-  window.addEventListener("keydown", event => handleKey(event, true));
+  window.addEventListener("keydown", event => {
+    const stamp=byId("rating-summary").querySelector?.(".rating-stamp");
+    if(stamp)stamp.classList.add("skip-stamp");
+    handleKey(event,true);
+  });
   window.addEventListener("keyup", event => handleKey(event, false));
   window.addEventListener("blur", () => {
     clearInput();

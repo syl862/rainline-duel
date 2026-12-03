@@ -17,6 +17,7 @@
   });
 
   const CONFIG = {
+    rating: { base:50, health:20, speed:10, fast:120, slow:240, flashes:6, chain:4, categories:7, domain:3, S:88, A:68, resultDelay:.6 },
     moves: { directionBuffer: .06, risingInput: .12, lateLanding: .20, whiffCooldown: 1.5,
       aiShare: { easy:.10, normal:.25, hard:.40 },
       bodyWidths: { prism:47, pulse:49, shear:57, edge:53 },
@@ -38,7 +39,7 @@
     reverse: { minCE: 30, maxCE: 60, channel: 2, ratio: .6, stun: 2.5 },
     blackFlash: { window: .10, pulseWindow: .16, pre: .03, gap: .18, timeout: 3, chain: 5,
       regular: [1.5,.2,2.3], pulse: [1.6,.25,2.6] },
-    features: { directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
+    features: { rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
       skills: true, domain: true, train: true, water: true, lights: true, props: true, audio: true, entrances: true, ai: true, campaign: true, touch: true },
     skill: { cost: 15, cooldown: 1.2, limit: 2, lifetime: 7, markDelay: 1.8, radius: 61, offset: 145, bind: 1, damage: 18, wound: 3, bonus: 12, comboSpeed: .06, comboCap: 5, comboTimeout: 2.5 },
     domain: { intro: .6, duration: 5, pulse: 6, shear: 4, freeze: 2.5, shadowSpeed: .6, shadowInterval: 1, shadowDamage: 8, slashInterval: .4, slashDamage: 2, pull: 68 },
@@ -283,6 +284,40 @@
         {minHeight:-45,maxHeight:130,antiAir:true,launch:spec.launch,airMultiplier:spec.airMultiplier,heavyHit:true};
       moves[id+suffix]=move(name,spec.startup,spec.active,spec.recovery,basic.damage*spec.multiplier,range,
         {...extra,direction,category:direction==="FORWARD"?"→J":direction==="DOWN"?"↓J":"↑J"});
+    }
+  }
+
+  class Rating {
+    static categories = ["J","→J","↓J","↑J","U","↑U","↓U"];
+    static grade(total) { return total>=CONFIG.rating.S?"S":total>=CONFIG.rating.A?"A":"B"; }
+    constructor(maxHP) {
+      Object.assign(this,{maxHP,harm:0,seconds:0,rounds:0,flashes:0,chain:0,domain:false,categories:new Set()});
+    }
+    collect(events,time,wonRound) {
+      for (const event of events) {
+        if (event.type==="damage") {
+          if(event.target===0) this.harm+=event.amount;
+          if(event.player===0) {
+            if(Rating.categories.includes(event.category)) this.categories.add(event.category);
+            if(event.domain) this.domain=true;
+          }
+        } else if(event.type==="black-flash"&&event.player===0) {
+          this.flashes++;
+          this.chain=Math.max(this.chain,event.chain??1);
+        } else if(event.type==="round") {
+          this.seconds+=time;this.rounds++;
+          this.sweep=wonRound;
+        }
+      }
+    }
+    get damageRatio() { return Math.min(1,this.harm/(Math.max(this.rounds,1)*this.maxHP)); }
+    score() {
+      const r=CONFIG.rating, base=r.base, health=r.health*(1-this.damageRatio);
+      const speed=r.speed*Math.min(1,Math.max(0,(r.slow-this.seconds)/(r.slow-r.fast)));
+      const technique=Math.min(this.flashes,r.flashes)+Math.min(this.chain,r.chain)+
+        Math.min(this.categories.size,r.categories)+(this.domain?r.domain:0);
+      const total=base+health+speed+technique;
+      return {base,health,speed,technique,total,grade:Rating.grade(total)};
     }
   }
 
@@ -542,7 +577,10 @@
         if (action.domain) {
           const d = CONFIG.domain;
           p.domain = { until: this.now + (d[p.id] ?? d.duration), next: this.now + (p.id === "shear" ? d.slashInterval : d.shadowInterval) };
-          if (p.id === "prism") this.players[1-p.index].boundUntil = this.now + d.freeze;
+          if (p.id === "prism") {
+            this.players[1-p.index].boundUntil = this.now + d.freeze;
+            this.emit("damage",p,{target:1-p.index,amount:0,domain:true});
+          }
         }
         if (action.projectile) this.spawnProjectile(p, action);
         if (action.status) this.activateStatus(p, action);
@@ -865,7 +903,7 @@
       const speed = (normal && this.enabled("skills") && p.id === "pulse" ? 1 / (1 + (p.comboSpeed ?? 0) * CONFIG.skill.comboSpeed) : 1) * (normal && p.energy < config.lowEnergy ? 1.2 : 1) *
         (normal && p.status.armor ? 0.8 : 1) * (sharpened ? config.drawBonus.time : 1);
       const action = {
-        ...m, id, inputKey, age: 0, startedAt: this.now,
+        ...m, id, inputKey, category:m.category ?? (inputKey==="skill"?"U":inputKey==="attack"&&!m.super&&!m.dash?"J":null), age: 0, startedAt: this.now,
         startup: m.startup * speed, recovery: m.recovery * speed,
         damage: m.damage * (sharpened ? config.drawBonus.damage : 1),
         range: m.range + (sharpened ? config.drawBonus.range : 0),
@@ -1297,7 +1335,7 @@
         domain.next += shadow ? d.shadowInterval : d.slashInterval;
         const facing = towards(p.x, opponent.x) || p.facing;
         if (shadow) this.push(p, opponent, -facing, d.pull);
-        this.damage(p, opponent, { super: true }, (shadow ? d.shadowDamage : d.slashDamage) / CONFIG.damageScale);
+        this.damage(p, opponent, { super: true, domain: true }, (shadow ? d.shadowDamage : d.slashDamage) / CONFIG.damageScale);
         this.effect("hit", p, opponent.x, opponent.y + 50, CONFIG.hitstop.flashLife, { facing });
       }
       this.zones = this.zones.filter(zone => {
@@ -1306,7 +1344,7 @@
         if (!zone.mark && this.now >= zone.until) return false;
         if (!near && this.now < zone.until) return true;
         if (zone.mark && Math.abs(target.x-zone.x) <= r.radius && target.y <= r.radius) impacts.push({ source: zone.owner, target, facing: towards(zone.x,target.x) || zone.owner.facing,
-          move: { ...moves.prism1, id: "showcaseMark", damage: r.damage, level: "mid" } });
+          move: { ...moves.prism1, id: "showcaseMark", category:"U", damage: r.damage, level: "mid" } });
         if (near && !zone.mark) {
           if (this.invulnerable(target)) return true;
           target.boundUntil = this.now + r.bind;
@@ -1461,7 +1499,7 @@
       target.guardRead = null;
       this.damage(source, target, m, (m.damage * (m.airMultiplier && target.y>0 ? m.airMultiplier/CONFIG.moves.UP.multiplier : 1) + (impact.counter ? m.counterBonus : 0) + (impact.punish ? m.punishBonus : 0)) * scale, impact.sourceMeterLocked, impact.targetMeterLocked);
       if (source.id === "edge" && source.domain && action?.inputKey === "attack" && !m.super) {
-        this.damage(source,target,{super:true},m.damage * CONFIG.yuta.followDamage);
+        this.damage(source,target,{super:true,domain:true},m.damage * CONFIG.yuta.followDamage);
         this.effect("hit",source,x,y,CONFIG.hitstop.flashLife,{facing});
       }
       target.combo++;
@@ -1634,6 +1672,7 @@
         target.guardRead = null;
         target.readSuccessUntil = 0;
       }
+      if (loss) this.emit("damage",source,{target:target.index,amount:loss,category:m.category,domain:!!m.domain||!!m.super});
       target.lastDamage = loss;
       if (loss && this.enabled("entrances") && Math.random() < CONFIG.dialogue.chance) this.say(target, 1, CONFIG.dialogue.hit);
       if (this.enabled("resources")) return;
@@ -1736,7 +1775,7 @@
       this.trackPressure(target);
       this.endLongCombo(source, target, target.x >= source.x ? 1 : -1);
       this.effect("black-flash", source, window.x, window.y, .37);
-      this.emit("black-flash", source, { target: target.index, move: m.id, damage: target.lastDamage, x: window.x, y: window.y });
+      this.emit("black-flash", source, { target: target.index, move: m.id, damage: target.lastDamage, chain:source.flashChain, x: window.x, y: window.y });
       this.hitstop = Math.max(this.hitstop, this.enabled("time") ? CONFIG.hitstop.blackFlash : .065);
     }
 
@@ -1860,5 +1899,5 @@
     }
   }
 
-  globalThis.Fight = Object.freeze({ Match, fighters, config, moves, CONFIG, attackVariants, TimeManager, FxManager, ResourceSystem, EnvManager });
+  globalThis.Fight = Object.freeze({ Match, fighters, config, moves, CONFIG, attackVariants, Rating, TimeManager, FxManager, ResourceSystem, EnvManager });
 })();
