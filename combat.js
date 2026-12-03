@@ -17,6 +17,12 @@
   });
 
   const CONFIG = {
+    moves: { directionBuffer: .06, risingInput: .12, lateLanding: .20, whiffCooldown: 1.5,
+      aiShare: { easy:.10, normal:.25, hard:.40 },
+      bodyWidths: { prism:47, pulse:49, shear:57, edge:53 },
+      FORWARD:{startup:.12,active:.07,recovery:.22,multiplier:1.3,stride:.6},
+      DOWN:{startup:.10,active:.06,recovery:.20,multiplier:.9,down:.5},
+      UP:{startup:.08,active:.08,recovery:.25,multiplier:1.1,airMultiplier:1.4,launch:390} },
     characters: { gojo: { basic: {
       linkWindow: .25,
       palm: { startup: .09, active: .06, recovery: .16, stepDistance: 14, range: 150 },
@@ -32,7 +38,7 @@
     reverse: { minCE: 30, maxCE: 60, channel: 2, ratio: .6, stun: 2.5 },
     blackFlash: { window: .10, pulseWindow: .16, pre: .03, gap: .18, timeout: 3, chain: 5,
       regular: [1.5,.2,2.3], pulse: [1.6,.25,2.6] },
-    features: { kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
+    features: { directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
       skills: true, domain: true, train: true, water: true, lights: true, props: true, audio: true, entrances: true, ai: true, campaign: true, touch: true },
     skill: { cost: 15, cooldown: 1.2, limit: 2, lifetime: 7, markDelay: 1.8, radius: 61, offset: 145, bind: 1, damage: 18, wound: 3, bonus: 12, comboSpeed: .06, comboCap: 5, comboTimeout: 2.5 },
     domain: { intro: .6, duration: 5, pulse: 6, shear: 4, freeze: 2.5, shadowSpeed: .6, shadowInterval: 1, shadowDamage: 8, slashInterval: .4, slashDamage: 2, pull: 68 },
@@ -264,6 +270,22 @@
     }
   }
 
+  const directionKeys = ["up","down","left","right"];
+  const attackVariants = { FORWARD:"DirForward", DOWN:"DirDown", UP:"DirUp" };
+  for (const id of Object.keys(fighters)) {
+    const basic=moves[id+"1"], r=CONFIG.moves;
+    for (const [direction,suffix] of Object.entries(attackVariants)) {
+      const spec=r[direction];
+      const name={FORWARD:"突进击",DOWN:"下段扫腿",UP:"升龙击"}[direction];
+      const range=direction==="FORWARD"?basic.range:direction==="DOWN"?moves[id+"Low"].range:moves[id+"AntiAir"].range;
+      const extra=direction==="FORWARD"?{stepDistance:r.bodyWidths[id]*spec.stride}:
+        direction==="DOWN"?{level:"low",minHeight:-18,maxHeight:25,down:spec.down}:
+        {minHeight:-45,maxHeight:130,antiAir:true,launch:spec.launch,airMultiplier:spec.airMultiplier,heavyHit:true};
+      moves[id+suffix]=move(name,spec.startup,spec.active,spec.recovery,basic.damage*spec.multiplier,range,
+        {...extra,direction,category:direction==="FORWARD"?"→J":direction==="DOWN"?"↓J":"↑J"});
+    }
+  }
+
   const sumDuration = a => a.startup + a.active + a.recovery;
   const epsilon = 1e-8;
   const empty = { held: new Set(), pressed: new Set() };
@@ -450,6 +472,8 @@
     readInput(p, input) {
       const held = input.held || empty.held;
       const pressed = input.pressed || empty.pressed;
+      p.directions ??= {};
+      for(const dir of directionKeys) if(held.has(dir)||pressed.has(dir)) p.directions[dir]=this.now;
       for (const key of ["up", "attack", "dash", "skill", "super", "grab"]) {
         if (!pressed.has(key)) continue;
         const supplied = input.times?.get?.(key) ?? input.times?.[key];
@@ -458,8 +482,14 @@
           p.attackGap = time - (p.lastAttackAt ?? -Infinity);
           p.lastAttackAt = time;
         }
+        const heldAtPress=input.atPress?.[key] ?? held;
+        const recent=dir=>heldAtPress.has(dir)||this.now-(p.directions[dir]??-Infinity)<=CONFIG.moves.directionBuffer;
+        const up=recent("up")||p.jumpAt!=null&&time-p.jumpAt<=CONFIG.moves.risingInput&&p.vy>0&&heldAtPress.has("up");
+        const relative=horizontal({held:heldAtPress}) || Number(recent("right"))-Number(recent("left"));
+        const face=Math.sign(this.players[1-p.index].x-p.x)||p.facing;
+        const semantic=up ? "UP" : recent("down") ? "DOWN" : relative*face>0 ? "FORWARD" : relative*face<0 ? "BACK" : null;
         p.buffer.set(key, {
-          time, dir: horizontal({ held }), down: held.has("down"), guard: held.has("guard"),
+          time, semantic, dir: horizontal({ held: heldAtPress }), down: heldAtPress.has("down"), guard: held.has("guard"),
           super: held.has("super") || pressed.has("super"),
         });
       }
@@ -731,10 +761,15 @@
         return;
       }
 
+      if (attack && this.enabled("directionalAttacks") && working?.direction) {
+        consume("attack");
+        return;
+      }
       if (b.has("up") && (!air || this.enabled("input") && p.lastGroundAt != null && this.now-p.lastGroundAt <= CONFIG.input.coyote && p.vy <= 0 && !p.spentCoyote) && (free || cancel(["edge3", "pulse3"]))) {
         consume("up");
         p.action = null;
         p.spentCoyote = true;
+        p.jumpAt = this.now;
         p.vy = 550;
         p.y = 0.1;
         const jumpAttack = attack && attack.time >= this.now - config.inputBuffer;
@@ -743,6 +778,17 @@
 
       if (attack && !chordWaiting(attack)) {
         let id;
+        if (this.enabled("directionalAttacks") && free) {
+          const rising = attack.semantic === "UP" && p.vy > 0 && p.jumpAt != null &&
+            this.now-p.jumpAt<=CONFIG.moves.risingInput+epsilon;
+          if (rising) id=p.id+attackVariants.UP;
+          else if (!p.y && (attack.semantic==="FORWARD"||attack.semantic==="DOWN")) id=p.id+attackVariants[attack.semantic];
+        }
+        if (id) {
+          consume("attack");
+          this.startAction(p,id,p.facing);
+          return;
+        }
         if (p.y) {
           if (!p.action) id = p.id + (attack.down ? "Slam" : "Air");
         } else if (attack.down) {
@@ -917,6 +963,10 @@
         p.y = Math.max(0, p.y + p.vy * dt);
         if (!p.y) {
           p.vy = 0;
+          if (p.upWhiffLanding) {
+            p.stun=Math.max(p.stun,CONFIG.moves.lateLanding);
+            p.upWhiffLanding=false;
+          }
           if (p.landBounce) {
             p.landBounce = false;
             p.y = .1;
@@ -947,6 +997,10 @@
         if (a.phase === "recovery" && lastAge < a.startup+a.active-epsilon) {
           p.prismLink = { id: a.id, connected: a.connected, until: this.now + CONFIG.characters.gojo.basic.linkWindow };
         }
+      }
+      if (a.direction==="UP" && a.phase==="recovery" && lastAge<a.startup+a.active-epsilon && !a.touched) {
+        if (p.y) p.upWhiffLanding=true;
+        else p.stun=Math.max(p.stun,CONFIG.moves.lateLanding);
       }
       if ((a.plantStep || a.stepDistance) && lastAge < a.startup - epsilon) {
         const other = this.players[1 - p.index];
@@ -1030,6 +1084,7 @@
       const dx = (target.x - x) * facing;
       if (dx < -CONFIG.facingTolerance || dx > a.range + epsilon) return false;
       if (a.grab) return target.y <= 1;
+      if (a.minHeight!==undefined) return target.y-y>=a.minHeight && target.y-y<=a.maxHeight;
       if (a.slam) return y - target.y <= a.maxY && target.y - y <= 42;
       if (a.dive) return target.y <= y + 88 && y - target.y <= 85;
       if (a.maxY !== undefined) return Math.abs(target.y - y) <= a.maxY;
@@ -1404,7 +1459,7 @@
 
       const scale = m.unscaled ? 1 : getScale(target.combo);
       target.guardRead = null;
-      this.damage(source, target, m, (m.damage + (impact.counter ? m.counterBonus : 0) + (impact.punish ? m.punishBonus : 0)) * scale, impact.sourceMeterLocked, impact.targetMeterLocked);
+      this.damage(source, target, m, (m.damage * (m.airMultiplier && target.y>0 ? m.airMultiplier/CONFIG.moves.UP.multiplier : 1) + (impact.counter ? m.counterBonus : 0) + (impact.punish ? m.punishBonus : 0)) * scale, impact.sourceMeterLocked, impact.targetMeterLocked);
       if (source.id === "edge" && source.domain && action?.inputKey === "attack" && !m.super) {
         this.damage(source,target,{super:true},m.damage * CONFIG.yuta.followDamage);
         this.effect("hit",source,x,y,CONFIG.hitstop.flashLife,{facing});
@@ -1433,7 +1488,7 @@
           target.grabbed = false;
           this.floorTarget(target, .48);
         }
-        if (m.launch) {
+        if (m.launch && (!m.airMultiplier || target.y>0)) {
           target.y = Math.max(.1, target.y);
           target.vy = m.launch;
         }
@@ -1513,7 +1568,7 @@
       if (m.delayed) {
         bounce = this.queueHit("delayed", source, .20, m, { id: "pulseDelayed", name: "重拍回震", damage: 7, stun: .18 });
       }
-      if ((this.enabled("blackFlash") || source.id === "pulse") && action && !m.grab && !m.antiAir && !m.slam && m.damage && !m.super && !action.flashOpened) {
+      if ((this.enabled("blackFlash") || source.id === "pulse") && action && !m.grab && (!m.antiAir || m.direction==="UP") && !m.slam && m.damage && !m.super && !action.flashOpened) {
         action.flashOpened = true;
         source.status.blackFlash = {
           originFacing: facing, since: this.now, opens: this.now + config.flashOpen, closes: this.now + config.flashClose,
@@ -1532,7 +1587,7 @@
       }
       this.effect(m.unavoidable && m.super ? "super-hit" : "hit", source, x, y, .26, { facing, combo: target.combo, move: m.id });
       this.emit("hit", source, { target: target.index, move: m.id, damage: impact.damage ?? target.lastDamage, x, y, combo: target.combo });
-      this.hitstop = Math.max(this.hitstop, this.enabled("time") ? (m.damage >= CONFIG.hitstop.heavyDamage ? CONFIG.hitstop.heavy : CONFIG.hitstop.light) : m.super ? .055 : .039);
+      this.hitstop = Math.max(this.hitstop, this.enabled("time") ? (m.heavyHit || m.damage >= CONFIG.hitstop.heavyDamage ? CONFIG.hitstop.heavy : CONFIG.hitstop.light) : m.super ? .055 : .039);
     }
 
     queueHit(type, source, delay, base, extra) {
@@ -1805,5 +1860,5 @@
     }
   }
 
-  globalThis.Fight = Object.freeze({ Match, fighters, config, moves, CONFIG, TimeManager, FxManager, ResourceSystem, EnvManager });
+  globalThis.Fight = Object.freeze({ Match, fighters, config, moves, CONFIG, attackVariants, TimeManager, FxManager, ResourceSystem, EnvManager });
 })();

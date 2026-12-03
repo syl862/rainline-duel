@@ -1,0 +1,60 @@
+import json
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+def open_match(page, mode, player, opponent):
+    page.goto(Path("index.html").resolve().as_uri()+"?debug=1")
+    page.clock.install()
+    page.locator(f"#{mode}-mode").click()
+    page.locator(f'#player-one-roster [data-fighter="{player}"]').click()
+    page.locator(f'#player-two-roster [data-fighter="{opponent}"]').click()
+    page.locator("#start-match").click()
+    page.clock.run_for(950)
+
+def state(page):
+    return page.evaluate("__game.snapshot()")
+
+def action(page, direction, key):
+    if direction:
+        page.keyboard.down(direction)
+    page.keyboard.press(key)
+    if direction:
+        page.keyboard.up(direction)
+    page.clock.run_for(45)
+    return state(page)["players"][0]["action"]
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        rows = []
+        for direction in ("KeyD","KeyS","KeyW"):
+            open_match(page,"local","pulse","edge")
+            rows.append((direction, action(page,direction,"KeyJ")))
+        print(json.dumps({"directional": rows, "pageErrors": errors}),flush=True)
+        assert rows == [("KeyD","pulseDirForward"),("KeyS","pulseDirDown"),("KeyW","pulseDirUp")]
+        assert not errors
+
+        for p1,p2 in zip(("prism","pulse","edge","shear"),("pulse","edge","shear","prism")):
+            open_match(page,"cpu",p1,p2)
+            page.evaluate("__game.test.seed(730)")
+            page.clock.run_for(4000)
+            first = state(page)
+            assert first["cpuActions"]>0,first
+            for r in range(2):
+                page.evaluate("()=>{__game.test.setHealth(1,1);__game.test.place(0,{x:500,y:0});__game.test.place(1,{x:555,y:0})}")
+                for attempt in range(25):
+                    if state(page)["phase"]!="fight":
+                        break
+                    page.keyboard.press("KeyJ")
+                    page.clock.run_for(140)
+                page.clock.run_for(1250)
+                assert state(page)["wins"][0]==r+1,state(page)
+                if r==0:
+                    page.locator("#overlay-actions button").first.click()
+                    page.clock.run_for(950)
+            print(json.dumps({"player":p1,"cpu":p2,"cpuActionsAt4s":first["cpuActions"],"result":state(page)["wins"]}),flush=True)
+        assert not errors

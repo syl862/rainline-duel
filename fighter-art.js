@@ -215,7 +215,7 @@
       if(age<exit)return blend(impact,recoil,ease((age-contact)/(exit-contact)));
       return blend(recoil,p,ease((age-exit)/(active*.17+recovery)));
     }
-    const type=punches[a.id]||(a.normalThrow?'grapple':a.antiAir?'rising':a.slam?'axe':null)||(a.level==='low'?'kick':a.level==='overhead'?'slam':'jab');
+    const type=(a.direction&&({FORWARD:"lunge",DOWN:"kick",UP:"rising"})[a.direction])||punches[a.id]||(a.normalThrow?'grapple':a.antiAir?'rising':a.slam?'axe':null)||(a.level==='low'?'kick':a.level==='overhead'?'slam':'jab');
     const [wind,extension,lean,drop]=gestures[type];
     const windup=p.map(point=>[...point]), impact=p.map(point=>[...point]);
     windup[0]=at(p[0],-4,drop*.6);windup[1]=at(p[1],-8,drop*.65);
@@ -224,6 +224,7 @@
     impact[2]=extension;impact[3]=at(p[3],-6,drop*.5);
     impact[4]=[p[4][0]+Math.max(3,lean),type==='kick'?-13:0];
     impact[5]=at(p[5],-5,0);
+    if(a.direction==="DOWN") { impact[0][1]+=5; impact[1][1]+=9; }
     if(type==='kick')impact[4]=[52,-11];
     const age=a.age||0, startup=a.startup||.001, active=a.active||.001;
     if(age<startup*.68)return blend(p,windup,ease(age/(startup*.68)));

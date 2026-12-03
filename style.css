@@ -126,3 +126,4 @@ kbd { display: inline-block; color: #eef6ff; font-size: .77rem; background: #151
 .anim-inspector { margin:1rem 0; padding:1rem; border:1px solid var(--line); border-radius:8px; }
 .anim-inspector label,.anim-inspector button,.anim-inspector p { margin:.35rem; }
 .anim-inspector canvas { display:block; width:min(100%,620px); height:auto; }
+.quick-keys { white-space:pre-line; }

@@ -133,6 +133,11 @@
     const tips = document.createElement("p");
     tips.textContent = ["cpu","local"].includes(mode) && Fight.CONFIG.features.skills ? "U 使用角色技能 · L 点按赌、长按反转术式 · 空格 / X 展开领域 · H 抓取" : "后＋技能 对空　空中下＋普攻 砸地　下＋技能 五条苍／乙骨紫球／宿傩横斩　宿傩前＋技能 捌　里香追敌，乙骨出招时自动协同，大招键＋技能键指挥里香压制";
     guide.append(tips);
+    if (Fight.CONFIG.features.directionalAttacks) {
+      const line=document.createElement("p");
+      line.textContent="方向普攻：前＋J 突进 · 下＋J 扫腿 · 起跳后立刻按 J 升龙。Esc → 招式表。";
+      guide.append(line);
+    }
     if (mode === "local" || mode === "cpu") {
       const readTip = document.createElement("p");
       readTip.textContent = "看破：2.4 秒内连续三次挡住同一招普攻，对手会露出破绽。进攻时可换招、停手或贴身抓取。";
@@ -146,6 +151,7 @@
   function clearInput() {
     for (const p of match?.players ?? []) {
       p.ceHeldAt = null;
+      p.directions = {};
       p.ceHoldNotice = false;
       p.buffer.clear();
       p.wake.clear();
@@ -413,6 +419,18 @@
     }
   }
 
+  function showMoveList() {
+    const id=match.players[0].id;
+    const list=[["J",Fight.moves[id+"1"].name],["U",neutralSkillName(id)]];
+    if(match.enabled("directionalAttacks")) list.splice(1,0,...Object.entries(Fight.attackVariants)
+      .map(([dir,suffix])=>[{FORWARD:"→J",DOWN:"↓J",UP:"↑J"}[dir],Fight.moves[id+suffix].name]));
+    showOverlay("对局暂停","招式表",list.map(([key,label])=>key+" · "+label).join("　"),[["继续对战",()=>togglePause()],["返回首页",goHome]]);
+  }
+
+  function neutralSkillName(id) {
+    return ({pulse:"突进拳",prism:"咒力标记",shear:"斩击波",edge:"咒力强化"})[id];
+  }
+
   function togglePause(lostFocus = false) {
     if (screen !== "fight" || match.phase !== "fight" || (lostFocus && paused)) return;
     paused = !paused;
@@ -421,7 +439,7 @@
     clearInput();
     if (paused) {
       showOverlay("对局暂停", lostFocus ? "窗口失去焦点" : "已暂停", "按 Esc 或选择继续对战。", [
-        ["继续对战", () => togglePause()], ["重新选角", () => selectMode()], ["返回首页", goHome]
+        ["继续对战", () => togglePause()], ["招式表", showMoveList], ["重新选角", () => selectMode()], ["返回首页", goHome]
       ]);
     } else {
       match.clearKanpo();
@@ -432,6 +450,7 @@
 
   function readInputs(boundary) {
     const starts = [{}, {}];
+    const directionsAtPress = [{}, {}];
     while (inputQueue.length && inputQueue[0].at <= boundary + 0.0001) {
       const { side, code, action, down, at } = inputQueue.shift();
       const active = appliedKeys[side];
@@ -442,13 +461,14 @@
       if (![...active.values()].includes(action)) {
         const elapsed = Math.max(0, Math.min(stepMs, at - (boundary - stepMs)));
         starts[side][action] ??= match.now + elapsed / 1000;
+        directionsAtPress[side][action] = new Set(active.values());
       }
       active.set(code, action);
     }
     return starts.map((times, side) => ({
       held: new Set(appliedKeys[side].values()),
       pressed: new Set(Object.keys(times)),
-      times
+      times, atPress: directionsAtPress[side]
     }));
   }
 
@@ -561,7 +581,7 @@
   let lastFrame;
   let finishAccumulator = 0;
 
-  const build = "anim1";
+  const build = "dir1";
   let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
   const trace = [];
   function snapshot() {
@@ -637,7 +657,9 @@
     prompt.hidden=!live||(!match.entrance&&match.roundTicks*Fight.config.step>=.65);
     if(!prompt.hidden) setText(prompt,match.entrance?"READY":"FIGHT");
     tips.hidden=!live;
-    if(live) setText(tips,"A / D 移动 · J 攻击 · U 技能 · I 防御"+(match.round<=2&&match.roundTicks*Fight.config.step<4?"　先按 J 试试":""));
+    if(live && match.enabled("directionalAttacks") && match.round<=2 && match.roundTicks*Fight.config.step<8)
+      setText(tips,"面向对手 + J　突进击\nS + J　下段扫腿\nW 后立刻按 J　升龙击");
+    else if(live) setText(tips,"A / D 移动 · J 攻击 · U 技能 · I 防御"+(match.round<=2&&match.roundTicks*Fight.config.step<4?"　先按 J 试试":""));
     const panel=byId("debug-panel");
     panel.hidden=!debug;
     if(debug){const {events,...state}=snapshot();panel.textContent=JSON.stringify(state,null,1);}

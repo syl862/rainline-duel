@@ -23,6 +23,45 @@
     }
 
     read(match,index=1) {
+      const intent=this.standardIntent(match,index);
+      if (!match.enabled("directionalAttacks") || match.phase!=="fight") return intent;
+      const me=match.players[index], foe=match.players[1-index];
+      if (this.directionPlayer!==me) {
+        this.directionPlayer=me;
+        this.nextDirectionAt=0;
+        this.directionWhiffs={};
+        this.lastDirectionAction=null;
+        this.airOpportunity=false;
+      }
+      const now=match.now, gap=Math.abs(me.x-foe.x), forward=me.x<foe.x?"right":"left";
+      if (!foe.y) this.airOpportunity=false;
+      const last=this.lastDirectionAction;
+      if(last&&last!==me.action){
+        if(!last.touched) this.directionWhiffs[last.id]=now+Fight.CONFIG.moves.whiffCooldown;
+        this.lastDirectionAction=null;
+      }
+      if(me.action?.direction) this.lastDirectionAction=me.action;
+      if(me.action||match.incapacitated(me)||me.blockstun||me.y||intent.held.has("guard")||
+        intent.held.has("ce")||intent.pressed.has("ce")||intent.pressed.has("super")||this.decision==="vary attack"||now<this.nextDirectionAt) return intent;
+      this.nextDirectionAt=now+.10;
+      const r=Fight.CONFIG.moves;
+      const eligible=dir=>now>=(this.directionWhiffs[me.id+Fight.attackVariants[dir]]??0);
+      let choice;
+      if(foe.y>=18&&foe.y<=145&&gap<=Fight.moves[me.id+"DirUp"].range&&!this.airOpportunity&&eligible("UP")) {
+        choice="UP";this.airOpportunity=true;
+      } else if(this.random()<r.aiShare[this.difficulty]) {
+        const sweep=Fight.moves[me.id+"DirDown"], lunge=Fight.moves[me.id+"DirForward"];
+        if((foe.guarding||!foe.walking)&&gap<=sweep.range&&eligible("DOWN")) choice="DOWN";
+        else if(gap>ranges[me.id]*.75&&gap<=lunge.range+lunge.stepDistance&&eligible("FORWARD")) choice="FORWARD";
+      }
+      if(!choice) return intent;
+      const pressed=new Set(["attack"]);
+      const key={UP:"up",DOWN:"down",FORWARD:forward}[choice];
+      if(choice==="UP") pressed.add("up");
+      this.decision="directional "+choice;
+      return {pressed,held:new Set([key])};
+    }
+    standardIntent(match,index=1) {
       const intent=this.choose(match,index);
       if(!match.enabled('ai') || match.phase!=='fight') return intent;
       const me=match.players[index], foe=match.players[1-index], now=match.now;
@@ -41,7 +80,7 @@
       if(Fight.CONFIG.features.kanpo&&repeat?.count>=2&&repeat.until>now&&repeat.move.startsWith(me.id)&&near) {
         this.decision='vary attack';this.lastAttackDecision=now;
         return gap<55&&foe.guarding ? {held:new Set(),pressed:new Set(['grab'])} :
-          {held:new Set(repeat.move.endsWith('Low')?[]:['down']),pressed:new Set(['attack'])};
+          {held:new Set(/Low$|DirDown$/.test(repeat.move)?[]:['down']),pressed:new Set(['attack'])};
       }
       const validSkill=me.meter>=Fight.CONFIG.skill.cost&&now>=me.abilityAt&&!me.y;
       if(intent.pressed.has('skill')&&!validSkill) {
