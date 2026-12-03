@@ -45,7 +45,7 @@
     reverse: { minCE: 30, maxCE: 60, channel: 2, ratio: .6, stun: 2.5 },
     blackFlash: { window: .10, pulseWindow: .16, pre: .03, gap: .18, timeout: 3, chain: 5,
       regular: [1.5,.2,2.3], pulse: [1.6,.25,2.6] },
-    features: { directionalSkills: true, rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
+    features: { introDialogue:true, moveTitles:true, adaptiveMusic:true, directionalSkills: true, rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
       skills: true, domain: true, train: true, water: true, lights: true, props: true, audio: true, entrances: true, ai: true, campaign: true, touch: true },
     skill: { cost: 15, cooldown: 1.2, limit: 2, lifetime: 7, markDelay: 1.8, radius: 61, offset: 145, bind: 1, damage: 18, wound: 3, bonus: 12, comboSpeed: .06, comboCap: 5, comboTimeout: 2.5 },
     domain: { intro: .6, duration: 5, pulse: 6, shear: 4, freeze: 2.5, shadowSpeed: .6, shadowInterval: 1, shadowDamage: 8, slashInterval: .4, slashDamage: 2, pull: 68 },
@@ -54,7 +54,16 @@
     campaign: { cars: 5, heal: .30, boss: 1.5, attack: 1.15, gain: 1.30, flash: 1.40, hp: .15, domain: 80 },
     input: { buffer: .10, coyote: .08, tapMax: .25 },
     hitstop: { light: 3/60, heavy: 6/60, blackFlash: 9/60, heavyDamage: 14, shake: 8, flashLife: .23 },
-    dialogue: { intro: .85, hit: .7, chance: .16, lines: {
+    title: { normal:.8, domain:1 },
+    music: { threshold:.25, fade:1, silence:.15 },
+    dialogue: { duration:3.2, glyph:.04, pairs:{
+      "prism|pulse":{prism:"让我看看你长进了多少。",pulse:"老师，这次我会全力以赴！"},
+      "pulse|shear":{pulse:"这一次，我自己来。",shear:"那就给我点惊喜。"},
+      "edge|pulse":{edge:"我会认真，你也别大意。",pulse:"请多指教，学长！"},
+      "prism|shear":{prism:"还真会挑碰面的地方。",shear:"这里足够安静，正好分胜负。"},
+      "edge|prism":{edge:"准备好了，老师。",prism:"来，让我看看你的节奏。"},
+      "edge|shear":{edge:"她有自己的名字。",shear:"你身后的同伴倒是有趣。"}
+    }, mirror:["又见到自己了。","用这一场分个高下吧。"], intro: .85, hit: .7, chance: .16, lines: {
       pulse: [["来吧！","我准备好了。","先活动一下。"],["还没完！","好快。","稳住！"],["这一局拿下了！","再练一轮。","总算赶上了。"]],
       edge: [["里香，拜托了。","我准备好了。","来吧。"],["我还站得住。","好快。","得稳住。"],["结束了。","谢谢你，里香。","可以收手了。"]],
       prism: [["让我看看你的本事。","站台借我一下。","准备好了吗？"],["不错嘛。","这招挺快。","被抓到空隙了。"],["到此为止。","这次算我赢。","继续练吧。"]],

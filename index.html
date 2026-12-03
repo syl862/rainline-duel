@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100c10">
   <title>咒术回站</title>
-  <link rel="stylesheet" href="style.css?v=dirskills1">
-  <script src="combat.js?v=dirskills1" defer></script>
-  <script src="fighter-art.js?v=dirskills1" defer></script>
-  <script src="skill-art.js?v=dirskills1" defer></script>
-  <script src="stage.js?v=dirskills1" defer></script>
-  <script src="cpu.js?v=dirskills1" defer></script>
-  <script src="app.js?v=dirskills1" defer></script>
-  <script src="animation-inspector.js?v=dirskills1" defer></script>
+  <link rel="stylesheet" href="style.css?v=intro1">
+  <script src="combat.js?v=intro1" defer></script>
+  <script src="fighter-art.js?v=intro1" defer></script>
+  <script src="skill-art.js?v=intro1" defer></script>
+  <script src="stage.js?v=intro1" defer></script>
+  <script src="cpu.js?v=intro1" defer></script>
+  <script src="app.js?v=intro1" defer></script>
+  <script src="animation-inspector.js?v=intro1" defer></script>
 </head>
 <body>
   <main class="shell">
@@ -61,6 +61,12 @@
       </section>
 
       <pre id="debug-panel" hidden style="position:absolute;z-index:8;top:4rem;left:.5rem;max-height:70%;overflow:auto;background:#07101eea;color:#bff;padding:.5rem;pointer-events:none;font-size:11px"></pre>
+      <div id="intro-dialogue" class="intro-dialogue" hidden>
+        <article><div id="intro-portrait-0"></div><b id="intro-name-0"></b><p id="intro-line-0"></p></article>
+        <article><div id="intro-portrait-1"></div><b id="intro-name-1"></b><p id="intro-line-1"></p></article>
+        <small>任意键跳过 · Esc 暂停</small>
+      </div>
+      <strong id="move-title" class="move-title" hidden></strong>
       <div id="round-prompt" class="round-prompt" hidden></div>
       <div id="quick-keys" class="quick-keys" hidden></div>
       <section id="hud" class="hud" aria-label="战况" hidden></section>

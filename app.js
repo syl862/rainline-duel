@@ -40,6 +40,8 @@
   let match = null;
   let rating = null;
   let resultDelay = 0;
+  let conversation = null;
+  let moveTitle = null;
   let cpu = null;
   let campaign = null;
   function preference(key, fallback) {
@@ -166,6 +168,9 @@
 
   function setScreen(next) {
     screen = next;
+    conversation=null;moveTitle=null;
+    byId("intro-dialogue").hidden=true;
+    byId("move-title").hidden=true;
     byId("title-screen").hidden = next !== "title";
     byId("select-screen").hidden = next !== "select";
     hud.hidden = next !== "fight";
@@ -351,6 +356,7 @@
       byId("side-" + side).textContent = sideName(side);
     }
     resumeFight();
+    if(Fight.CONFIG.features.introDialogue && (!campaign || campaign.car===1 || campaign.car===Fight.CONFIG.campaign.cars)) startConversation();
     byId("announcement").textContent = lastTrain ? "开球，先入两球获胜" : "第 " + match.round + " 回合开始";
     if (sound) playTone(310, 0.13, 0.04);
   }
@@ -524,6 +530,11 @@
   }
 
   function handleKey(event, down) {
+    if (conversation && !paused) {
+      event.preventDefault();
+      if(down&&!event.repeat&&event.code!=="Escape"){conversation=null;clearInput();}
+      if(event.code!=="Escape")return;
+    }
     if (down && event.code === "Escape" && screen === "fight" && match.timing.finish > 0) {
       event.preventDefault();
       match.timing.finish=0;
@@ -550,8 +561,72 @@
     inputQueue.push({ side, code: event.code, action: bindings[side][event.code], down, at });
   }
 
+  function startConversation() {
+    const ids=match.players.map(p=>p.id), rules=Fight.CONFIG.dialogue;
+    const pair=rules.pairs[ids.slice().sort().join("|")];
+    conversation={elapsed:0, lines:ids.map((id,index)=>pair?.[id]??rules.mirror[index])};
+    for(let i=0;i<2;i++){
+      byId("intro-portrait-"+i).replaceChildren(portrait(ids[i],"intro-art"));
+      byId("intro-name-"+i).textContent=Fight.fighters[ids[i]].name;
+    }
+  }
+
+  function titleEvents(events) {
+    const finish=match.phase==="match"&&match.reason==="ko"&&events.some(e=>e.type==="round");
+    if(finish) audioManager.finalChord();
+    if(!Fight.CONFIG.features.moveTitles)return;
+    const domain=events.find(e=>e.type==="super"&&e.name);
+    const flash=events.find(e=>e.type==="black-flash"&&(e.chain===3||e.chain===5));
+    if(finish||domain||flash) {
+      const hit=events.findLast(e=>e.type==="hit"||e.type==="damage"||e.type==="black-flash");
+      const name=finish?(Fight.moves[hit?.move]?.name??"终结一击"):domain?domain.name:"黑闪 ×"+flash.chain;
+      moveTitle={name,kind:finish?"finish":domain?"domain":"flash",remaining:domain&&!finish?Fight.CONFIG.title.domain:Fight.CONFIG.title.normal};
+      if(sound)playTone(finish?94:domain?128:202,.18,.045,"triangle");
+    }
+  }
+
   class AudioManager {
+    attach() {
+      if(this.compressor)return;
+      this.activeVoices=new Set();
+      this.compressor=audio.createDynamicsCompressor();
+      this.compressor.connect(audio.destination);
+      this.musicGain=audio.createGain();
+      this.musicGain.gain.value=0;
+      this.musicFilter=audio.createBiquadFilter();
+      this.musicFilter.type="lowpass";this.musicFilter.frequency.value=1300;
+      this.musicGain.connect(this.musicFilter).connect(this.compressor);
+    }
+    finalChord() {
+      if(!music||!Fight.CONFIG.features.adaptiveMusic||!audio)return;
+      this.muteUntil=audio.currentTime+Fight.CONFIG.music.silence;
+      this.chordPending=true;
+      this.musicGain.gain.cancelScheduledValues(audio.currentTime);
+      this.musicGain.gain.setValueAtTime(0,audio.currentTime);
+    }
+    musicState() {
+      if(!this.musicGain)return;
+      const now=audio.currentTime, dynamic=Fight.CONFIG.features.adaptiveMusic;
+      const domain=dynamic&&screen==="fight"&&Boolean(match?.cutIn||match?.players.some(p=>p.domain));
+      const tense=dynamic&&screen==="fight"&&Boolean(match?.players.some(p=>p.hp/p.maxHP<Fight.CONFIG.music.threshold));
+      const muted=dynamic&&now<(this.muteUntil??0);
+      const audible=music&&!paused&&!document.hidden&&!muted;
+      const next=audible?1:0;
+      if(next!==this.previousGain||muted!==this.muted){
+        this.musicGain.gain.cancelScheduledValues(now);
+        this.musicGain.gain.setTargetAtTime(next,now,muted||!music?.005:.05);
+        this.previousGain=next;
+      }
+      this.muted=muted;this.domain=domain;this.tense=tense;
+      this.musicFilter.frequency.setTargetAtTime(domain?520:1300,now,.25);
+      if(this.chordPending&&!muted){
+        this.chordPending=false;
+        if(audible)for(const hz of [110,164.81,220])playTone(hz,.40,.022,"triangle",now,true);
+      }
+      if(!music)this.chordPending=false;
+    }
     update() {
+      if(audio)this.musicState();
       if (!audio?.createBuffer || !Fight.CONFIG.features.audio) return;
       if (!this.rain) {
         const buffer=audio.createBuffer(1,audio.sampleRate*2,audio.sampleRate);
@@ -561,7 +636,7 @@
         this.rain=audio.createGain();
         noise.buffer=buffer;noise.loop=true;
         filter.type="lowpass";filter.frequency.value=1200;
-        noise.connect(filter).connect(this.rain).connect(audio.destination);noise.start();
+        noise.connect(filter).connect(this.rain).connect(this.compressor);noise.start();
       }
       this.rain.gain.setTargetAtTime(sound&&screen==="fight"&&!paused?.036:0,audio.currentTime,.08);
     }
@@ -574,13 +649,14 @@
     if (!Audio) return;
     try {
       audio ??= new Audio();
+      audioManager.attach();
       if (audio.state !== "running") audio.resume().catch(() => {});
     } catch {
       audio = null;
     }
   }
 
-  function playTone(frequency, duration, gain, type = "sine", when = audio?.currentTime) {
+  function playTone(frequency, duration, gain, type = "sine", when = audio?.currentTime, isMusic=false) {
     if (!audio || audio.state !== "running" || when == null) return;
     const voice = audio.createOscillator();
     const level = audio.createGain();
@@ -589,7 +665,9 @@
     level.gain.setValueAtTime(0.001, when);
     level.gain.exponentialRampToValueAtTime(gain, when + 0.01);
     level.gain.exponentialRampToValueAtTime(0.001, when + duration);
-    voice.connect(level).connect(audio.destination);
+    voice.connect(level).connect(isMusic?audioManager.musicGain:audioManager.compressor);
+    audioManager.activeVoices.add(voice);
+    voice.onended=()=>{voice.disconnect();level.disconnect();audioManager.activeVoices.delete(voice);};
     voice.start(when);
     voice.stop(when + duration + 0.02);
   }
@@ -597,10 +675,15 @@
   function updateMusic() {
     if (!music || paused || document.hidden || !audio || audio.state !== "running") return;
     if (audio.currentTime < nextNote) return;
-    const tones = [110, 130.81, 164.81, 146.83, 110, 98, 130.81, 146.83];
+    if(audioManager.muted)return;
+    const tones = audioManager.domain?[98,116.54,146.83,130.81]:[110,130.81,164.81,146.83,110,98,130.81,146.83];
+    const dynamic=Fight.CONFIG.features.adaptiveMusic;
+    const fade=Fight.CONFIG.music.fade;
+    audioManager.tension=Math.max(0,Math.min(1,(audioManager.tension??0)+(audioManager.tense?1:-1)*.48/fade));
+    if(dynamic&&audioManager.tension>.01)playTone(52,.19,.027*audioManager.tension,"sine",audio.currentTime,true);
     const frequency = tones[noteIndex++ % tones.length];
-    playTone(frequency, 0.43, 0.022, "triangle");
-    playTone(frequency * 2, 0.52, 0.009);
+    playTone(frequency, 0.43, 0.022, "triangle",audio.currentTime,true);
+    playTone(frequency * 2, 0.52, 0.009,"sine",audio.currentTime,true);
     nextNote = audio.currentTime + 0.48;
   }
 
@@ -632,11 +715,11 @@
   let lastFrame;
   let finishAccumulator = 0;
 
-  const build = "dirskills1";
+  const build = "intro1";
   let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
   const trace = [];
   function snapshot() {
-    return { build, screen, phase: match?.phase, paused, timeScale: paused || screen !== "fight" ? 1 : match?.timing.timeScale ?? 1, now: match?.now, time: match?.time, wins: match?.wins.slice(),
+    return { build, screen, phase: match?.phase, paused, intro:conversation&&{...conversation}, moveTitle:moveTitle&&{...moveTitle}, audio:{activeVoices:audioManager.activeVoices?.size??0, domain:audioManager.domain, tense:audioManager.tense, muted:audioManager.muted, music}, timeScale: paused || screen !== "fight" ? 1 : match?.timing.timeScale ?? 1, now: match?.now, time: match?.time, wins: match?.wins.slice(),
       roster: fighterIds.slice(), fps:Math.round(1/averageFrame), quality, distance: match && Math.abs(match.players[0].x-match.players[1].x),
       players: match?.players.map(p=>({id:p.id,x:p.x,y:p.y,hp:p.hp,maxHP:p.maxHP,ce:p.meter,
         facing:p.facing,state:p.reverse?"reverse":p.stun?"stun":p.pose,stun:p.stun,guard:!!p.guarding,
@@ -677,7 +760,11 @@
       resultDelay=Math.max(0,resultDelay-elapsed);
       if(resultDelay===0)finishRound();
     }
-    if (screen === "fight" && match.phase === "fight" && !paused) {
+    if(conversation&&!paused){
+      conversation.elapsed+=elapsed;
+      if(conversation.elapsed>=Fight.CONFIG.dialogue.duration){conversation=null;clearInput();}
+    }
+    if (screen === "fight" && match.phase === "fight" && !paused && !conversation) {
       clock ??= now;
       if (now - clock > 100) clock = now - 100;
       while (now - clock >= stepMs && match.phase === "fight") {
@@ -694,6 +781,7 @@
           const p=match.players[event.player];
           p.ceNotice={ text:event.reason==="hp"?"血量过低":"咒力不足", until: match.now+1 };
         }
+        titleEvents(match.events);
         playCombatSound(match.events);
       }
       updateHud();
@@ -712,7 +800,20 @@
     }
     Stage.draw(stage, match, now / 1000, selection, sideName(1), interpolation, quality==="low" || (quality==="auto" && averageFrame>1/42));
     const prompt=byId("round-prompt"), tips=byId("quick-keys");
-    const live=screen==="fight"&&!paused&&match?.phase==="fight";
+    const intro=byId("intro-dialogue");
+    intro.hidden=!conversation||paused;
+    if(conversation&&!paused){
+      const rules=Fight.CONFIG.dialogue;
+      for(let i=0;i<2;i++)setText(byId("intro-line-"+i),conversation.lines[i].slice(0,Math.floor(Math.max(0,conversation.elapsed-i*rules.duration/2)/rules.glyph)));
+    }
+    if(moveTitle&&!paused){
+      if(!(match?.timing.finish>0)||moveTitle.kind==="finish")moveTitle.remaining-=elapsed;
+      if(moveTitle.remaining<=0)moveTitle=null;
+    }
+    const banner=byId("move-title");
+    banner.hidden=!moveTitle||paused;
+    if(moveTitle){setText(banner,moveTitle.name);banner.dataset.kind=moveTitle.kind;}
+    const live=screen==="fight"&&!paused&&!conversation&&match?.phase==="fight";
     prompt.hidden=!live||(!match.entrance&&match.roundTicks*Fight.config.step>=.65);
     if(!prompt.hidden) setText(prompt,match.entrance?"READY":"FIGHT");
     tips.hidden=!live;

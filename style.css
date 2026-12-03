@@ -136,3 +136,13 @@ kbd { display: inline-block; color: #eef6ff; font-size: .77rem; background: #151
 .unused-move { opacity:.42; }
 #rating-best {font-size:.8rem;color:#b4d7eb}
 @keyframes rating-stamp { from { transform:scale(1.25); opacity:.15; } to {transform:scale(1); opacity:1;} }
+.intro-dialogue { position:absolute; inset:0; z-index:5; display:grid; grid-template-columns:1fr 1fr; gap:3px; background:#f7fbff; overflow:hidden; }
+.intro-dialogue article { position:relative; min-width:0; padding:clamp(6px,2vw,24px); background:repeating-conic-gradient(#b9cddd30 0% 25%,#162139 0% 50%) 0/6px 6px; display:grid; align-content:center; gap:.5rem; animation:panel-in .22s ease-out; }
+.intro-dialogue article:first-child { border-right:5px solid white; transform:skew(-5deg) scale(1.065); padding-inline:12%; }
+.intro-dialogue article:nth-child(2) { background-color:#302143; }
+.intro-dialogue small { position:absolute; bottom:7px; right:12px; color:white; text-shadow:0 1px 3px #000; }
+.intro-art { display:block; width:min(110px,24vw); height:auto; animation:panel-in .32s ease-out; }
+.intro-dialogue article p { min-height:2.4em; color:#101827; background:#fff; border:2px solid #0f172a; border-radius:1.15em 1.15em 1.15em .3em; padding:.55em .8em; overflow-wrap:anywhere; font-size:clamp(.78rem,2.25vw,1.2rem); }
+.move-title { position:absolute; z-index:4; inset:25% 0 auto; text-align:center; font-size:clamp(1.5rem,6vw,4rem); color:#fff3d3; -webkit-text-stroke:2px #301526; paint-order:stroke fill; transform:rotate(-6deg); pointer-events:none; text-shadow:0 0 22px #7e253a; }
+.move-title[data-kind="flash"] { font-size:clamp(1.2rem,4vw,2.5rem); }
+@keyframes panel-in { from {opacity:.4;translate:0 14px} to {opacity:1;translate:0 0} }

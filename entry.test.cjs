@@ -88,6 +88,7 @@ test("Last Train Lite advances after a fight and carries an upgrade", () => {
   const app = browserFixture();
   app.click("train-mode");
   app.click("start-match");
+  app.key("Enter",true);
   app.tick(25,2);
   assert.equal(app.match.players[1].id, "shear");
   for(let car=1;car<5;car++){
@@ -116,6 +117,7 @@ test("entry runs local mirror play, both key layouts, pause, round win, rematch 
   app.choose("one", "pulse");
   app.choose("two", "pulse");
   app.click("start-match");
+  app.key("Enter",true);
   app.tick();
   app.match.entrance=0;
   assert.equal(app.ids.get("hp-text-0").textContent, "250 / 250");
@@ -167,6 +169,7 @@ test("entry runs local mirror play, both key layouts, pause, round win, rematch 
   winRound();
   assert.equal(app.match.phase, "match");
   app.action("再战");
+  app.key("Enter",true);
   app.tick();
   assert.equal(app.match.round, 1);
   assert.equal(app.match.wins.join(","), "0,0");
@@ -186,6 +189,7 @@ test("entry starts each CPU difficulty against the selected fighter", () => {
     app.choose("one", "pulse");
     app.choose("two", "edge");
     app.click("start-match");
+  app.key("Enter",true);
     app.tick(25,2);
     app.match.entrance=0;
     app.match.players[0].x=485;
@@ -203,6 +207,7 @@ test("single-player entry maps throw, Yuta enhancement, aerial slam and CE to li
   app.choose("one", "edge");
   app.choose("two", "pulse");
   app.click("start-match");
+  app.key("Enter",true);
   app.tick();
   app.match.entrance=0;
   const [player, cpu] = app.match.players;
@@ -250,6 +255,7 @@ test("live CPU enters battle after the entrance timer and lands a hit", () => {
   app.click("cpu-mode");
   app.choose("two", "pulse");
   app.click("start-match");
+  app.key("Enter",true);
   app.tick(50, 260);
   assert.equal(app.match.entrance, 0);
   assert.ok(app.match.players[0].hp < app.match.players[0].maxHP);

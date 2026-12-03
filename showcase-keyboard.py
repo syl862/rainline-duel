@@ -10,6 +10,7 @@ def open_match(page, mode, player, opponent):
     page.locator(f'#player-one-roster [data-fighter="{player}"]').click()
     page.locator(f'#player-two-roster [data-fighter="{opponent}"]').click()
     page.locator("#start-match").click()
+    page.keyboard.press("Enter")
     page.clock.run_for(950)
 
 def state(page):
@@ -67,6 +68,7 @@ if __name__ == "__main__":
                     page.locator("#home-button").click()
                     page.locator("#cpu-mode").click()
                     page.locator("#start-match").click()
+                    page.keyboard.press("Enter")
                     page.clock.run_for(950)
                 for r in range(2):
                     if name=="loss":
@@ -105,6 +107,7 @@ if __name__ == "__main__":
                 page.evaluate("option=>{for(const key of Object.keys(Fight.CONFIG.features)) if(option==='all'||key===option) Fight.CONFIG.features[key]=false}",option)
                 page.locator("#cpu-mode").click()
                 page.locator("#start-match").click()
+                page.keyboard.press("Enter")
                 page.clock.run_for(950)
                 for r in range(2):
                     page.evaluate("()=>{__game.test.setHealth(1,1);__game.test.place(0,{x:500,y:0});__game.test.place(1,{x:555,y:0})}")
