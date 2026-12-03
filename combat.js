@@ -26,7 +26,7 @@
     reverse: { minCE: 30, maxCE: 60, channel: 2, ratio: .6, stun: 2.5 },
     blackFlash: { window: .10, pulseWindow: .16, pre: .03, gap: .18, timeout: 3, chain: 5,
       regular: [1.5,.2,2.3], pulse: [1.6,.25,2.6] },
-    features: { guardRead: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
+    features: { kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
       skills: true, domain: true, train: true, water: true, lights: true, props: true, audio: true, entrances: true, ai: true, campaign: true, touch: true },
     skill: { cost: 15, cooldown: 1.2, limit: 2, lifetime: 7, markDelay: 1.8, radius: 61, offset: 145, bind: 1, damage: 18, wound: 3, bonus: 12, comboSpeed: .06, comboCap: 5, comboTimeout: 2.5 },
     domain: { intro: .6, duration: 5, pulse: 6, shear: 4, freeze: 2.5, shadowSpeed: .6, shadowInterval: 1, shadowDamage: 8, slashInterval: .4, slashDamage: 2, pull: 68 },
@@ -467,7 +467,7 @@
         p.buffer.delete("super");
         p.meter = 0;
         p.domainUsed = true;
-        this.players.forEach(fighter => { fighter.guardRead = null; });
+        this.clearKanpo();
         const name = { pulse: "Zone", edge: "真伪相爱", prism: "无量空处", shear: "伏魔御厨子" }[p.id];
         const action = { id: p.id + "Super", name, super: true, domain: true, facing: p.facing };
         p.facing = action.facing;
@@ -567,6 +567,13 @@
     }
     incapacitated(p) {
       return p.hp <= epsilon || p.boundUntil > this.now || p.reverse || p.clutched || p.knockdown || p.rise || p.landDown || p.stun || p.status.exhausted || p.emptyPending && !p.action;
+    }
+
+    clearKanpo() {
+      for (const p of this.players) {
+        p.guardRead = null;
+        p.readSuccessUntil = 0;
+      }
     }
 
     checkTimers() {
@@ -1203,7 +1210,7 @@
       for (const p of this.players) {
         const opponent = this.players[1-p.index], domain = p.domain;
         if (!domain) continue;
-        if (this.now >= domain.until || !p.hp) { p.domain = null; this.players.forEach(fighter => { fighter.guardRead = null; }); continue; }
+        if (this.now >= domain.until || !p.hp) { p.domain = null; this.clearKanpo(); continue; }
         if (this.now < domain.next || p.id !== "shear") continue;
         const shadow = p.id === "edge";
         domain.next += shadow ? d.shadowInterval : d.slashInterval;
@@ -1319,9 +1326,10 @@
       if (result === "miss" || target.comboFall) return;
       const x = target.x, y = target.y + 50;
       if (result === "block") {
-        // A defender remembers the last basic strike they actually blocked.
-        if (CONFIG.features.guardRead && !this.lastTrain && action && m.id.startsWith(source.id) &&
-          /(?:1|2|3|Front|Low|Air|Late)$/.test(m.id)) {
+        const basic = action?.inputKey === "attack" && m.id.startsWith(source.id) &&
+          /(?:1|2|3|Front|Low|Air|Late)$/.test(m.id);
+        if (!basic) target.guardRead = null;
+        if (CONFIG.features.kanpo && !this.lastTrain && basic) {
           const read = target.guardRead;
           const count = read?.move === m.id && read.until >= this.now ? read.count + 1 : 1;
           if (count >= CONFIG.guardRead.repetitions) {
@@ -1541,6 +1549,10 @@
       target.flashChain = 0;
       const loss = Math.min(target.hp, Math.max(0, Math.round(amount * 10) / 10));
       target.hp = Math.max(0, target.hp - loss);
+      if (loss > 0) {
+        target.guardRead = null;
+        target.readSuccessUntil = 0;
+      }
       target.lastDamage = loss;
       if (loss && this.enabled("entrances") && Math.random() < CONFIG.dialogue.chance) this.say(target, 1, CONFIG.dialogue.hit);
       if (this.enabled("resources")) return;
@@ -1736,6 +1748,7 @@
 
     finishRound(winner, reason) {
       this.winner = winner;
+      this.clearKanpo();
       this.hitstop = 0;
       this.cutIn = null;
       if (winner !== null && this.enabled("entrances")) this.say(this.players[winner], 2, CONFIG.finish.final);

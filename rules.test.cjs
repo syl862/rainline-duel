@@ -1029,3 +1029,42 @@ test("long CE input with insufficient meter never pays the gamble cost", () => {
   step(m);
   assert.equal(p.hp,p.maxHP);
 });
+
+test("Kanpo requires uninterrupted repeats and an interrupted sequence cannot stagger", () => {
+  const m=new Match(["pulse","edge"],{showcase:true});
+  const [source,target]=m.players;
+  const block=id=>{
+    const move={...moves[id],id};
+    m.applyImpact({source,target,move,action:{inputKey:id==="pulse1"?"attack":"skill"},facing:1,result:"block"});
+  };
+  for(const id of ["pulse1","cleave","pulse1","pulse1"]) block(id);
+  assert.equal(source.stun,0);
+  assert.equal(target.guardRead.count,2);
+  block("pulse1");
+  assert.equal(source.stun,Fight.CONFIG.guardRead.stagger);
+  assert.equal(target.guardRead,null);
+  advance(m,160);
+  assert.equal(source.stun,0);
+});
+
+test("CPU varies a repeated low and acts again after a Kanpo stagger", () => {
+  const m=new Match(["pulse","edge"],{showcase:true});
+  m.entrance=0;
+  const [p,c]=m.players;
+  p.x=500;c.x=555;
+  const cpu=new CPU();
+  p.guardRead={move:"edgeLow",count:2,until:2.4};
+  const alternate=cpu.read(m);
+  assert.ok(alternate.pressed.has("attack"));
+  assert.equal(alternate.held.has("down"),false);
+  const move={...moves.edgeLow,id:"edgeLow"};
+  m.applyImpact({source:c,target:p,move,action:{inputKey:"attack"},facing:-1,result:"block"});
+  assert.equal(c.stun,Fight.CONFIG.guardRead.stagger);
+  let attacked=false;
+  for(let i=0;i<160;i++){
+    m.step([input(),cpu.read(m)]);
+    attacked ||= m.events.some(event=>event.type==="action"&&event.player===1);
+  }
+  assert.equal(c.stun,0);
+  assert.ok(attacked);
+});

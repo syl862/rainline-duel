@@ -245,8 +245,8 @@
       pieces.push("反转准备 "+Math.round(progress*100)+"%");
     }
     if (player.reverse) pieces.push("反转术式 " + Math.max(0, player.reverse.until - match.now).toFixed(1) + " 秒");
-    if (player.guardRead?.until >= match.now) pieces.push("看破 " + player.guardRead.count + "/" + Fight.CONFIG.guardRead.repetitions + " · " + Fight.moves[player.guardRead.move].name);
-    if (player.readSuccessUntil > match.now) pieces.push("看破成功");
+    if (Fight.CONFIG.features.kanpo && player.guardRead?.until >= match.now) pieces.push("看破 " + player.guardRead.count + "/" + Fight.CONFIG.guardRead.repetitions + " · " + Fight.moves[player.guardRead.move].name);
+    if (Fight.CONFIG.features.kanpo && player.readSuccessUntil > match.now) pieces.push("看破成功");
     if (status.exhausted) pieces.push("咒力耗尽");
     else if (player.energy < 25) pieces.push("⚠ 低咒力");
     if (player.id === "prism" && status.infinityReady) pieces.push("无下限可用");
@@ -424,7 +424,7 @@
         ["继续对战", () => togglePause()], ["重新选角", () => selectMode()], ["返回首页", goHome]
       ]);
     } else {
-      for (const p of match.players) p.guardRead = null;
+      match.clearKanpo();
       resumeFight();
       byId("announcement").textContent = "对局继续";
     }
@@ -549,7 +549,11 @@
         playTone(124 - Math.min(65,(impact.damage ?? 4) * 5), .12, .06, "triangle");
       }
     }
-    else if (events.some(event => event.type === "block" || event.type === "parry" || event.type === "guard-read")) playTone(370, 0.09, 0.03, "triangle");
+    else if (events.some(event => event.type === "guard-read")) {
+      playTone(510,.10,.045,"triangle");
+      playTone(760,.13,.038,"sine",audio ? audio.currentTime+.055 : undefined);
+    }
+    else if (events.some(event => event.type === "block" || event.type === "parry")) playTone(370, 0.09, 0.03, "triangle");
     else if (events.some(event => event.type === "action" && event.move)) playTone(145, 0.06, 0.009, "triangle");
   }
 
@@ -557,7 +561,7 @@
   let lastFrame;
   let finishAccumulator = 0;
 
-  const build = "audit1";
+  const build = "kanpo1";
   let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
   const trace = [];
   function snapshot() {

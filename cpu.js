@@ -38,10 +38,10 @@
         this.counterAt=this.random()<.65 ? now+.30+this.random()*.30 : Infinity;
       }
       const repeat=foe.guardRead;
-      if(Fight.CONFIG.features.guardRead&&repeat?.count>=2&&repeat.until>now&&repeat.move.startsWith(me.id)&&near) {
+      if(Fight.CONFIG.features.kanpo&&repeat?.count>=2&&repeat.until>now&&repeat.move.startsWith(me.id)&&near) {
         this.decision='vary attack';this.lastAttackDecision=now;
         return gap<55&&foe.guarding ? {held:new Set(),pressed:new Set(['grab'])} :
-          {held:new Set(['down']),pressed:new Set(['attack'])};
+          {held:new Set(repeat.move.endsWith('Low')?[]:['down']),pressed:new Set(['attack'])};
       }
       const validSkill=me.meter>=Fight.CONFIG.skill.cost&&now>=me.abilityAt&&!me.y;
       if(intent.pressed.has('skill')&&!validSkill) {
@@ -158,7 +158,7 @@
         }
         return input;
       }
-      if(this.normal&&me.readSuccessUntil>now&&!me.action&&!me.blockstun&&gap<ranges[me.id]){
+      if(Fight.CONFIG.features.kanpo&&this.normal&&me.readSuccessUntil>now&&!me.action&&!me.blockstun&&gap<ranges[me.id]){
         this.guardUntil=0;
         pressed.add('attack');
         return input;

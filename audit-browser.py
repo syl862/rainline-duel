@@ -36,7 +36,7 @@ with sync_playwright() as pw:
         assert not errors
 
 
-    assert resumed["build"] == "audit1"
+    assert resumed["build"] == "kanpo1"
     assert set(resumed["roster"]) == {"pulse","prism","shear","edge"}
     page.keyboard.press("F3")
     page.locator("#debug-panel").wait_for(state="hidden")
@@ -123,4 +123,38 @@ with sync_playwright() as pw:
             page.locator("#overlay-actions button").first.click()
         assert state()["screen"] == "title"
         print(json.dumps({"campaign":cars,"errors":errors}),flush=True)
+
+
+    if os.getenv("AUDIT_KANPO") == "1":
+        for enabled in (True, False):
+            page.goto(URL)
+            page.evaluate("enabled => Fight.CONFIG.features.kanpo = enabled", enabled)
+            page.clock.install()
+            page.locator("#local-mode").click()
+            page.locator('#player-one-roster [data-fighter="pulse"]').click()
+            page.locator("#start-match").click()
+            page.clock.run_for(950)
+            page.keyboard.down("ShiftRight")
+            for repeat in range(3):
+                page.evaluate("()=>{__game.test.place(0,{x:490});__game.test.place(1,{x:545})}")
+                page.keyboard.press("KeyJ")
+                page.clock.run_for(160)
+                triggered=any(event["type"]=="guard-read" for event in state()["events"])
+                assert triggered == (enabled and repeat==2), state()
+                if triggered:
+                    assert 0 < state()["players"][0]["stun"] <= .5
+                page.clock.run_for(410)
+            assert state()["players"][0]["stun"]==0
+            page.keyboard.up("ShiftRight")
+            for round_index in range(2):
+                page.evaluate("()=>{__game.test.place(0,{x:490});__game.test.place(1,{x:545});__game.test.setHealth(1,1)}")
+                page.keyboard.press("KeyJ")
+                page.clock.run_for(900)
+                assert state()["wins"][0]==round_index+1, state()
+                if round_index==0:
+                    page.locator("#overlay-actions button").first.click()
+                    page.clock.run_for(950)
+            assert state()["phase"]=="match"
+            assert not errors
+            print(json.dumps({"kanpo":enabled,"finalScore":state()["wins"],"errors":errors}),flush=True)
 
