@@ -85,3 +85,39 @@ if __name__ == "__main__":
                     assert page.locator("#overlay-title").inner_text()=="败北"
                 print(json.dumps({"rating":name,"score":state(page)["wins"],"stamp":page.locator(".rating-stamp").all_inner_texts()}),flush=True)
             assert not errors
+
+        if os.getenv("TEST_SKILLS")=="1":
+            for fighter in ("pulse","prism","shear","edge"):
+                for direction,suffix in (("KeyS","Down"),("KeyW","Up")):
+                    open_match(page,"local",fighter,"edge")
+                    page.evaluate("__game.test.place(0,{meter:100})")
+                    chosen=action(page,direction,"KeyU")
+                    print(json.dumps({"fighter":fighter,"skill":suffix,"action":chosen}),flush=True)
+                    assert chosen == fighter+"Skill"+suffix,(fighter,suffix,chosen)
+                    assert state(page)["players"][0]["ce"]==80
+
+        if os.getenv("TEST_TOGGLES")=="1":
+            page.goto(Path("index.html").resolve().as_uri())
+            names=page.evaluate("Object.keys(Fight.CONFIG.features)")
+            for option in [*names,"all"]:
+                page.goto(Path("index.html").resolve().as_uri())
+                page.clock.install()
+                page.evaluate("option=>{for(const key of Object.keys(Fight.CONFIG.features)) if(option==='all'||key===option) Fight.CONFIG.features[key]=false}",option)
+                page.locator("#cpu-mode").click()
+                page.locator("#start-match").click()
+                page.clock.run_for(950)
+                for r in range(2):
+                    page.evaluate("()=>{__game.test.setHealth(1,1);__game.test.place(0,{x:500,y:0});__game.test.place(1,{x:555,y:0})}")
+                    for _ in range(12):
+                        if state(page)["phase"]!="fight":
+                            break
+                        page.keyboard.press("KeyJ")
+                        page.clock.run_for(160)
+                    page.clock.run_for(1300)
+                    assert state(page)["wins"][0]==r+1,(option,state(page))
+                    if r==0:
+                        page.locator("#overlay-actions button").first.click()
+                        page.clock.run_for(950)
+                assert state(page)["phase"]=="match"
+                print(json.dumps({"disabled":option,"result":state(page)["wins"]}),flush=True)
+            assert not errors

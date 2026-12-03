@@ -18,6 +18,12 @@
 
   const CONFIG = {
     rating: { base:50, health:20, speed:10, fast:120, slow:240, flashes:6, chain:4, categories:7, domain:3, S:88, A:68, resultDelay:.6 },
+    directionalSkills: { cost:20, lock:.4, specs:{
+      pulse:{UP:["上勾拳","area",.10,.08,.23,15,96,-34,122,1.4,{launch:420,flashWindow:1.2}],DOWN:["低姿滑铲","step",.13,.07,.24,12,88,-20,25,1.5,{stepDistance:36,level:"low",down:.5}]},
+      prism:{UP:["前上咒力标记","area",.13,.06,.24,15,145,-28,130,1.7,{markHeight:115}],DOWN:["近身击退波","area",.15,.09,.26,14,110,-20,36,2,{push:46}]},
+      shear:{UP:["斜上斩击波","projectile",.12,.05,.24,17,325,0,0,1.5,{angle:45,speed:630,height:30}],DOWN:["贴地低斩","projectile",.15,.05,.24,15,455,0,0,1.6,{angle:0,speed:620,height:12,level:"low",wound:true}]},
+      edge:{UP:["里香向上拍击","area",.16,.075,.25,17,125,-30,120,1.6,{launch:380}],DOWN:["里香地面压制","area",.17,.08,.27,15,135,-24,28,1.8,{slow:1}]}
+    } },
     moves: { directionBuffer: .06, risingInput: .12, lateLanding: .20, whiffCooldown: 1.5,
       aiShare: { easy:.10, normal:.25, hard:.40 },
       bodyWidths: { prism:47, pulse:49, shear:57, edge:53 },
@@ -39,7 +45,7 @@
     reverse: { minCE: 30, maxCE: 60, channel: 2, ratio: .6, stun: 2.5 },
     blackFlash: { window: .10, pulseWindow: .16, pre: .03, gap: .18, timeout: 3, chain: 5,
       regular: [1.5,.2,2.3], pulse: [1.6,.25,2.6] },
-    features: { rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
+    features: { directionalSkills: true, rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
       skills: true, domain: true, train: true, water: true, lights: true, props: true, audio: true, entrances: true, ai: true, campaign: true, touch: true },
     skill: { cost: 15, cooldown: 1.2, limit: 2, lifetime: 7, markDelay: 1.8, radius: 61, offset: 145, bind: 1, damage: 18, wound: 3, bonus: 12, comboSpeed: .06, comboCap: 5, comboTimeout: 2.5 },
     domain: { intro: .6, duration: 5, pulse: 6, shear: 4, freeze: 2.5, shadowSpeed: .6, shadowInterval: 1, shadowDamage: 8, slashInterval: .4, slashDamage: 2, pull: 68 },
@@ -287,6 +293,17 @@
     }
   }
 
+  const skillVariants={UP:"SkillUp",DOWN:"SkillDown"};
+  for(const [id, row] of Object.entries(CONFIG.directionalSkills.specs)) {
+    for(const [direction, spec] of Object.entries(row)) {
+      const [name,template,startup,active,recovery,damage,range,minHeight,maxHeight,cooldown,extra]=spec;
+      moves[id+skillVariants[direction]]=move(name,startup,active,recovery,damage,range,{
+        ...(template==="projectile"?{projectile:"slice"}:{minHeight,maxHeight}),
+        ...extra,template,variantCooldown:cooldown,skillDirection:direction,category:direction==="UP"?"↑U":"↓U"
+      });
+    }
+  }
+
   class Rating {
     static categories = ["J","→J","↓J","↑J","U","↑U","↓U"];
     static grade(total) { return total>=CONFIG.rating.S?"S":total>=CONFIG.rating.A?"A":"B"; }
@@ -508,7 +525,7 @@
       const held = input.held || empty.held;
       const pressed = input.pressed || empty.pressed;
       p.directions ??= {};
-      for(const dir of directionKeys) if(held.has(dir)||pressed.has(dir)) p.directions[dir]=this.now;
+      for(const dir of directionKeys) if(held.has(dir)||pressed.has(dir)||input.recentDirections?.includes(dir)) p.directions[dir]=this.now;
       for (const key of ["up", "attack", "dash", "skill", "super", "grab"]) {
         if (!pressed.has(key)) continue;
         const supplied = input.times?.get?.(key) ?? input.times?.[key];
@@ -517,8 +534,9 @@
           p.attackGap = time - (p.lastAttackAt ?? -Infinity);
           p.lastAttackAt = time;
         }
-        const heldAtPress=input.atPress?.[key] ?? held;
-        const recent=dir=>heldAtPress.has(dir)||this.now-(p.directions[dir]??-Infinity)<=CONFIG.moves.directionBuffer;
+        const neutral = input.neutralDirection && (key==="attack"||key==="skill");
+        const heldAtPress=neutral ? empty.held : input.atPress?.[key] ?? held;
+        const recent=dir=>!neutral&&(heldAtPress.has(dir)||this.now-(p.directions[dir]??-Infinity)<=CONFIG.moves.directionBuffer);
         const up=recent("up")||p.jumpAt!=null&&time-p.jumpAt<=CONFIG.moves.risingInput&&p.vy>0&&heldAtPress.has("up");
         const relative=horizontal({held:heldAtPress}) || Number(recent("right"))-Number(recent("left"));
         const face=Math.sign(this.players[1-p.index].x-p.x)||p.facing;
@@ -667,6 +685,8 @@
       for (const p of this.players) {
         if (p.reverse) reset(p.reverse,"until",this.now+limits.reverse,this.now);
         if (p.domain) reset(p.domain,"until",this.now+(CONFIG.domain[p.id]??CONFIG.domain.duration)+limits.domainGrace,this.now);
+        reset(p,"knockdown",2,0);
+        reset(p,"landDown",2,0);
         reset(p,"boundUntil",this.now+CONFIG.domain.freeze+limits.domainGrace,this.now);
       }
     }
@@ -748,9 +768,29 @@
       }
 
       if (skill && this.enabled("skills")) {
-        if ((free || confirmed) && !air && this.now >= p.abilityAt && p.meter >= CONFIG.skill.cost) {
+        if (this.enabled("directionalSkills")) {
+          const onJump = skill.semantic==="UP" && (free && !air && b.has("up") || air && p.vy>0 &&
+            p.jumpAt!=null && this.now-p.jumpAt<=CONFIG.moves.risingInput+epsilon);
+          const requested=onJump?"UP":!air&&skill.semantic==="DOWN"?"DOWN":null;
+          if (requested) {
+            const id=p.id+skillVariants[requested];
+            if ((free||confirmed) && this.directionalSkillReady(p,id)) {
+              consume("skill");
+              if(onJump&&!air){consume("up");p.y=.1;p.vy=550;p.jumpAt=this.now;p.spentCoyote=true;}
+              p.meter-=CONFIG.directionalSkills.cost;
+              p.skillTimes??={};p.skillTimes[id]=this.now+moves[id].variantCooldown;
+              p.skillLock=this.now+CONFIG.directionalSkills.lock;
+              this.startAction(p,id,p.facing,"skill");
+              return;
+            }
+            consume("skill");
+          }
+        }
+        if (b.has("skill") && (free || confirmed) && !air && this.now >= p.abilityAt &&
+          (!this.enabled("directionalSkills") || this.now >= (p.skillLock??0)) && p.meter >= CONFIG.skill.cost) {
           consume("skill");
           p.meter -= CONFIG.skill.cost;
+          if(this.enabled("directionalSkills"))p.skillLock=this.now+CONFIG.directionalSkills.lock;
           p.abilityAt = this.now + CONFIG.skill.cooldown;
           if (p.id === "pulse") this.startAction(p, "pulseFront", p.facing, "skill");
           else if (p.id === "edge") this.startAction(p, "enhance", p.facing, "skill");
@@ -880,10 +920,15 @@
         const wet = this.enabled("water") && !p.y && !p.domain && !opponent.domain && CONFIG.env.waterXs.some(x => Math.abs(x-p.x) <= CONFIG.env.waterWidth/2);
       if (wet && !horizontalInput && p.wetDirection) p.x = clamp(p.x + p.wetDirection * CONFIG.env.push * config.step, config.minX, config.maxX);
       p.wetDirection = wet ? horizontalInput : 0;
-      const speed = (wet ? CONFIG.env.waterBoost : 1) * (opponent.domain && opponent.id === "shadow" ? CONFIG.domain.shadowSpeed : 1) * fighters[p.id].speed * (p.energy < config.lowEnergy ? 0.8 : 1) * (s.armor ? 1.25 : 1);
+      const speed = (p.slowUntil>this.now ? .7 : 1) * (wet ? CONFIG.env.waterBoost : 1) * (opponent.domain && opponent.id === "shadow" ? CONFIG.domain.shadowSpeed : 1) * fighters[p.id].speed * (p.energy < config.lowEnergy ? 0.8 : 1) * (s.armor ? 1.25 : 1);
         p.x = clamp(p.x + horizontalInput * speed * config.step * (p.y ? 0.83 : 1), config.minX, config.maxX);
         p.walking = !!horizontalInput;
       }
+    }
+
+    directionalSkillReady(p,id) {
+      return this.enabled("skills")&&this.enabled("directionalSkills")&&p.meter>=CONFIG.directionalSkills.cost&&
+        this.now>=(p.skillTimes?.[id]??0)&&this.now>=(p.skillLock??0);
     }
 
     startAction(p, id, facing = p.facing, inputKey = "attack") {
@@ -918,7 +963,7 @@
       if (!m.dash || p.comboRecovering) p.wakeProtection = 0;
       p.linkId = "";
       p.linkUntil = 0;
-      this.emit(m.super ? "super" : "action", p, { move: id, name: m.name });
+      this.emit(m.super ? "super" : "action", p, { move: id, name: m.name, category:action.category });
       if (action.line) this.queueLine(p, action, this.players[1 - p.index]);
       if (action.glow) this.effect("combo", p, p.x, p.y + 76, 0.32);
       if (superCutIns[id]) {
@@ -1079,6 +1124,12 @@
       const a = p.action;
       if (!a) return;
       if (a.newlyActive) {
+        if(a.markHeight){
+          const owned=this.zones.filter(z=>z.owner===p);
+          if(owned.length>=CONFIG.skill.limit)this.zones.splice(this.zones.indexOf(owned[0]),1);
+          this.zones.push({owner:p,mark:true,x:clamp(p.x+a.facing*a.range*.78,config.minX,config.maxX),
+            y:a.markHeight,until:this.now+CONFIG.skill.markDelay,move:a});
+        }
         if (a.id === "prism1" || a.id === "prism2") this.effect("gojo-trail", p, p.x, p.y+66, .12, { facing: a.facing, move: a.id });
         if (p.status.summon && a.damage && !a.super && !a.normalThrow && !a.dash) {
           const summon = p.status.summon;
@@ -1089,7 +1140,7 @@
         if (a.projectile) this.spawnProjectile(p, a);
         if (a.status) this.activateStatus(p, a);
       }
-      if (a.phase === "active" && a.damage && !a.projectile && !a.line && !a.touched && !a.dash) {
+      if (a.phase === "active" && a.damage && !a.markHeight && !a.projectile && !a.line && !a.touched && !a.dash) {
         if (a.newlyActive) this.effect(a.pull ? "pull" : a.dive ? "dive" : "strike", p, p.x,
           p.y + 42, a.active + .08, { x2: p.x + a.range * a.facing, y2: p.y + 42, range: a.range,
             facing: a.facing, move: a.id, fighter: p.id, upgraded: p.status.upgrade > 0 });
@@ -1252,11 +1303,13 @@
       const beam = a.projectile === "beam";
       const blue = a.projectile === "blueOrb";
       const violet = a.projectile === "violetOrb";
+      const angle=(a.angle??0)*Math.PI/180;
       const projectile = {
-        type: a.projectile, origin: p.x, x: p.x + 30 * a.facing, y: beam ? 60 : 29, radius: beam ? 63 : blue ? 11 : 14,
-        life: beam ? 1.2 : blue ? 1.55 : .68, facing: a.facing, owner: p.index,
-        speed: beam ? 1430 : blue ? 365 : violet ? 605 : 590,
-        move: { ...a, level: "mid" }, field: false,
+        type: a.projectile, origin: p.x, x: p.x + 30 * a.facing, y: a.height!==undefined?p.y+a.height:beam?60:29, radius: beam ? 63 : blue ? 11 : 14,
+        life: a.speed?a.range/(a.speed*Math.cos(angle)):beam?1.2:blue?1.55:.68, facing: a.facing, owner: p.index,
+        speed: a.speed?a.speed*Math.cos(angle):beam?1430:blue?365:violet?605:590,
+        vy:a.speed?a.speed*Math.sin(angle):0,
+        move: { ...a, level: a.template?a.level:"mid" }, field: false,
       };
       this.projectiles.push(projectile);
       this.emit("projectile", p, { move: a.id, x: projectile.x, y: projectile.y });
@@ -1269,6 +1322,7 @@
         const target = this.players[1 - q.owner];
         const previous = q.x;
         q.x += q.speed * q.facing * dt;
+        q.y += (q.vy??0)*dt;
         q.life -= dt;
         const collides = (x, y, h) =>
           (x - q.origin) * q.facing >= -CONFIG.facingTolerance &&
@@ -1340,11 +1394,11 @@
       }
       this.zones = this.zones.filter(zone => {
         const target = this.players[1-zone.owner.index];
-        const near = Math.abs(target.x - zone.x) <= r.radius && !target.y;
+        const near = Math.abs(target.x - zone.x) <= r.radius && (zone.y ? Math.abs(target.y+42-zone.y)<=r.radius : !target.y);
         if (!zone.mark && this.now >= zone.until) return false;
         if (!near && this.now < zone.until) return true;
-        if (zone.mark && Math.abs(target.x-zone.x) <= r.radius && target.y <= r.radius) impacts.push({ source: zone.owner, target, facing: towards(zone.x,target.x) || zone.owner.facing,
-          move: { ...moves.prism1, id: "showcaseMark", category:"U", damage: r.damage, level: "mid" } });
+        if (zone.mark && (zone.y ? near : Math.abs(target.x-zone.x)<=r.radius&&target.y<=r.radius)) impacts.push({ source: zone.owner, target, facing: towards(zone.x,target.x) || zone.owner.facing,
+          move: zone.move ?? { ...moves.prism1, id: "showcaseMark", category:"U", damage: r.damage, level: "mid" } });
         if (near && !zone.mark) {
           if (this.invulnerable(target)) return true;
           target.boundUntil = this.now + r.bind;
@@ -1526,6 +1580,7 @@
           target.grabbed = false;
           this.floorTarget(target, .48);
         }
+        if (m.slow) target.slowUntil=this.now+m.slow;
         if (m.launch && (!m.airMultiplier || target.y>0)) {
           target.y = Math.max(.1, target.y);
           target.vy = m.launch;
@@ -1612,7 +1667,7 @@
           originFacing: facing, since: this.now, opens: this.now + config.flashOpen, closes: this.now + config.flashClose,
           key: action.inputKey, move: m, x, y, bounce,
           ...(this.enabled("blackFlash") ? { key: "attack", startedAt: action.startedAt, opens: this.now - CONFIG.blackFlash.pre,
-            closes: this.now + (source.id === "pulse" ? CONFIG.blackFlash.pulseWindow : CONFIG.blackFlash.window) * (source.id === "pulse" && source.domain ? 2 : 1) * (source.flashBonus ?? 1) } : {}),
+            closes: this.now + (source.id === "pulse" ? CONFIG.blackFlash.pulseWindow : CONFIG.blackFlash.window) * (source.id === "pulse" && source.domain ? 2 : 1) * (source.flashBonus ?? 1) * (m.flashWindow ?? 1) } : {}),
         };
         source.status.blackFlashResult = "";
       }
@@ -1654,7 +1709,7 @@
             source.speedAt = this.now;
           }
           if ((target.wounds ?? 0) >= CONFIG.skill.wound && source.id === "shear") { amount += CONFIG.skill.bonus; target.wounds = 0; }
-          if (m.id === "showcaseSlash") target.wounds = (target.wounds ?? 0) + 1;
+          if (m.id === "showcaseSlash" || m.wound) target.wounds = (target.wounds ?? 0) + 1;
         }
         if (m.blackFlash) {
           this.resources.gain(source, CONFIG.ceGain.blackFlash);
@@ -1899,5 +1954,5 @@
     }
   }
 
-  globalThis.Fight = Object.freeze({ Match, fighters, config, moves, CONFIG, attackVariants, Rating, TimeManager, FxManager, ResourceSystem, EnvManager });
+  globalThis.Fight = Object.freeze({ Match, fighters, config, moves, CONFIG, attackVariants, skillVariants, Rating, TimeManager, FxManager, ResourceSystem, EnvManager });
 })();

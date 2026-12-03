@@ -301,7 +301,7 @@
     }
     for(const zone of match?.zones||[]) {
       disc(c,zone.x,FLOOR+2,cfg.skill.radius,7,zone.mark?'#78edff66':'#9867ff55');
-      if(zone.mark) disc(c,zone.x,FLOOR-28,11,11,'#adf5ff');
+      if(zone.mark) disc(c,zone.x,FLOOR-(zone.y??28),11,11,'#adf5ff');
     }
     const impact=match?.enabled('fx') && match.effects.findLast(e=>e.type==='hit'||e.type==='black-flash');
     if(impact&&match.hitstop>0) c.translate(Math.sin(t*145)*Math.min(cfg.hitstop.shake,match.hitstop*65),0);

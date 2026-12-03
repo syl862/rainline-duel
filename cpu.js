@@ -24,7 +24,9 @@
 
     read(match,index=1) {
       const intent=this.standardIntent(match,index);
-      if (!match.enabled("directionalAttacks") || match.phase!=="fight") return intent;
+      const basic=match.enabled("directionalAttacks"), skills=match.enabled("skills")&&match.enabled("directionalSkills");
+      if (!match.enabled("ai") || (!basic&&!skills) || match.phase!=="fight") return intent;
+      if(this.decision!=="vary attack") intent.neutralDirection=true;
       const me=match.players[index], foe=match.players[1-index];
       if (this.directionPlayer!==me) {
         this.directionPlayer=me;
@@ -32,30 +34,44 @@
         this.directionWhiffs={};
         this.lastDirectionAction=null;
         this.airOpportunity=false;
+        this.lastRatedAction=null;
+        this.totalMoves=0;
+        this.directionMoves=0;
       }
       const now=match.now, gap=Math.abs(me.x-foe.x), forward=me.x<foe.x?"right":"left";
       if (!foe.y) this.airOpportunity=false;
+      const category=me.action?.category;
+      if(me.action && me.action!==this.lastRatedAction && category){
+        this.lastRatedAction=me.action;
+        this.totalMoves++;
+        if(category!=="J"&&category!=="U")this.directionMoves++;
+      }
       const last=this.lastDirectionAction;
       if(last&&last!==me.action){
-        if(!last.touched) this.directionWhiffs[last.id]=now+Fight.CONFIG.moves.whiffCooldown;
+        if(!last.touched&&!last.projectile&&!last.markHeight) this.directionWhiffs[last.id]=now+Fight.CONFIG.moves.whiffCooldown;
         this.lastDirectionAction=null;
       }
-      if(me.action?.direction) this.lastDirectionAction=me.action;
+      if(me.action?.direction||me.action?.skillDirection) this.lastDirectionAction=me.action;
       if(me.action||match.incapacitated(me)||me.blockstun||me.y||intent.held.has("guard")||
         intent.held.has("ce")||intent.pressed.has("ce")||intent.pressed.has("super")||this.decision==="vary attack"||now<this.nextDirectionAt) return intent;
       this.nextDirectionAt=now+.10;
       const r=Fight.CONFIG.moves;
       const eligible=dir=>now>=(this.directionWhiffs[me.id+Fight.attackVariants[dir]]??0);
       let choice;
+      const budget=this.directionMoves+1<=Math.max(1,(this.totalMoves+1)*r.aiShare[this.difficulty]+.5);
       if(foe.y>=18&&foe.y<=145&&gap<=Fight.moves[me.id+"DirUp"].range&&!this.airOpportunity&&eligible("UP")) {
         choice="UP";this.airOpportunity=true;
-      } else if(this.random()<r.aiShare[this.difficulty]) {
+      } else if(budget) {
         const sweep=Fight.moves[me.id+"DirDown"], lunge=Fight.moves[me.id+"DirForward"];
         if((foe.guarding||!foe.walking)&&gap<=sweep.range&&eligible("DOWN")) choice="DOWN";
         else if(gap>ranges[me.id]*.75&&gap<=lunge.range+lunge.stepDistance&&eligible("FORWARD")) choice="FORWARD";
       }
       if(!choice) return intent;
-      const pressed=new Set(["attack"]);
+      const variant=me.id+Fight.skillVariants[choice];
+      const useSkill=skills&&choice!=="FORWARD"&&match.directionalSkillReady(me,variant)&&
+        now>=(this.directionWhiffs[variant]??0)&&(!basic||this.random()<r.aiShare[this.difficulty]);
+      if(!basic&&!useSkill)return intent;
+      const pressed=new Set([useSkill?"skill":"attack"]);
       const key={UP:"up",DOWN:"down",FORWARD:forward}[choice];
       if(choice==="UP") pressed.add("up");
       this.decision="directional "+choice;

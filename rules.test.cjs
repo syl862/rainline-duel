@@ -1095,3 +1095,29 @@ test("showcase ratings include exact S/A boundaries and cap technique points",()
   stats.domain=true;
   assert.deepEqual(stats.score(),{base:50,health:15,speed:5,technique:20,total:90,grade:"S"});
 });
+
+test("directional moves share timings and keep rear targets outside their range",()=>{
+  const m=new Match(["pulse","edge"],{showcase:true});
+  for(const id of Object.keys(fighters)){
+    for(const [direction,suffix] of Object.entries(Fight.attackVariants)){
+      const a=moves[id+suffix], config=Fight.CONFIG.moves[direction];
+      assert.deepEqual([a.startup,a.active,a.recovery],[config.startup,config.active,config.recovery]);
+      assert.equal(m.inRange(500,0,1,a,{x:480,y:0}),false);
+      assert.equal(m.inRange(500,0,-1,a,{x:480,y:0}),true);
+    }
+  }
+});
+
+test("direction skills enforce independent cooldowns and a shared lock",()=>{
+  const m=new Match(["pulse","edge"],{showcase:true});
+  m.entrance=0;
+  const p=m.players[0];
+  p.meter=100;
+  step(m,"skill","down");
+  assert.equal(p.action.id,"pulseSkillDown");
+  assert.equal(p.meter,80);
+  assert.equal(m.directionalSkillReady(p,"pulseSkillUp"),false);
+  advance(m,55);
+  assert.equal(m.directionalSkillReady(p,"pulseSkillUp"),true);
+  assert.equal(m.directionalSkillReady(p,"pulseSkillDown"),false);
+});

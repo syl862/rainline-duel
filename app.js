@@ -471,6 +471,8 @@
     const list=[["J",Fight.moves[id+"1"].name],["U",neutralSkillName(id)]];
     if(match.enabled("directionalAttacks")) list.splice(1,0,...Object.entries(Fight.attackVariants)
       .map(([dir,suffix])=>[{FORWARD:"→J",DOWN:"↓J",UP:"↑J"}[dir],Fight.moves[id+suffix].name]));
+    if(match.enabled("directionalSkills")&&match.enabled("skills"))
+      for(const [dir,suffix] of Object.entries(Fight.skillVariants))list.push([dir==="UP"?"↑U":"↓U",Fight.moves[id+suffix].name]);
     showOverlay("对局暂停","招式表",list.map(([key,label])=>key+" · "+label).join("　"),[["继续对战",()=>togglePause()],["返回首页",goHome]]);
   }
 
@@ -498,9 +500,11 @@
   function readInputs(boundary) {
     const starts = [{}, {}];
     const directionsAtPress = [{}, {}];
+    const recentDirections = [{}, {}];
     while (inputQueue.length && inputQueue[0].at <= boundary + 0.0001) {
       const { side, code, action, down, at } = inputQueue.shift();
       const active = appliedKeys[side];
+      if (["up","down","left","right"].includes(action)) recentDirections[side][action]=at;
       if (!down) {
         active.delete(code);
         continue;
@@ -515,7 +519,7 @@
     return starts.map((times, side) => ({
       held: new Set(appliedKeys[side].values()),
       pressed: new Set(Object.keys(times)),
-      times, atPress: directionsAtPress[side]
+      times, atPress: directionsAtPress[side], recentDirections:Object.keys(recentDirections[side])
     }));
   }
 
@@ -628,7 +632,7 @@
   let lastFrame;
   let finishAccumulator = 0;
 
-  const build = "rating1";
+  const build = "dirskills1";
   let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
   const trace = [];
   function snapshot() {

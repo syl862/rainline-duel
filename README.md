@@ -90,3 +90,9 @@ npm test
 ## 动作检视
 
 在 HTTP 试玩地址加 `?anim=1`。选择角色与动作后可播放、暂停、单步、左右镜像并导出全帧 PNG。离线用 README 开头的本地 HTTP 启动命令打开检视页。使用 `python animation-audit.py` 重新导出接触表及 CSV，使用 `python animation-keyboard.py` 运行五条普攻的 Chromium 键盘回归。
+
+## 方向招式与评级
+
+从相对当前朝向判断前方。前 + J 突进，下 + J 扫腿。按 W 立即起跳，0.12 秒内按 J / U 可出升龙或对空技能。下 + U 释放低向技能，地面直接按 U 使用原技能。暂停后可查看招式表。
+
+开关位于 combat.js 的 CONFIG.features，包括 directionalAttacks、rating、directionalSkills。在展示默认配置中均开启。可运行 python showcase-keyboard.py 进行真实页面回归。TEST_RATING=1、TEST_SKILLS=1、TEST_TOGGLES=1 分别启用评级、方向技能和开关矩阵。python showcase-cpu-audit.py 测三难度和对空。node rating-calibration.cjs 运行固定种子评级样本。
