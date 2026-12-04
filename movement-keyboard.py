@@ -70,12 +70,13 @@ def jump_ins(page):
         page.keyboard.up("KeyW")
         events=[e for e in state(page)["events"] if e["at"]>=start]
         totals["attempts"]+=1
-        totals["jumpHit"]+=any(e.get("type")=="hit" and e.get("player")==0 and str(e.get("move","")).endswith("Air") for e in events)
+        totals["jumpHit"]+=any(e.get("type")=="hit" and e.get("player")==0 and str(e.get("move","")).endswith(("Air","AirJ")) for e in events)
         totals["antiAir"]+=any(e.get("type")=="hit" and e.get("player")==1 and str(e.get("move","")).endswith(("DirUp","AntiAir","SkillUp")) for e in events)
         totals["antiAttempts"]+=any(e.get("type")=="action" and e.get("player")==1 and str(e.get("move","")).endswith(("DirUp","AntiAir","SkillUp")) for e in events)
     return totals
 
 def verify_controls(page):
+    patch=page.evaluate("!!Fight.CONFIG.features.stanceMoves")
     open_match(page,"local")
     position(page)
     page.keyboard.down("KeyW")
@@ -88,7 +89,7 @@ def verify_controls(page):
     assert sum(e.get("move")=="pulseAirDash" for e in state(page)["events"])==1
     page.keyboard.press("KeyJ")
     page.clock.run_for(30)
-    assert state(page)["players"][0]["action"]=="pulseAir"
+    assert state(page)["players"][0]["action"]==("pulseAirJ" if patch else "pulseAir")
     page.keyboard.up("KeyW")
     page.clock.run_for(400)
     page.keyboard.down("KeyW")
@@ -110,9 +111,11 @@ def verify_controls(page):
     position(page)
     page.keyboard.down("KeyW")
     page.clock.run_for(210)
+    if patch:page.keyboard.down("KeyQ")
     page.keyboard.down("KeyS")
     page.keyboard.press("KeyJ")
     page.keyboard.up("KeyS")
+    if patch:page.keyboard.up("KeyQ")
     page.keyboard.up("KeyW")
     for _ in range(24):
         page.clock.run_for(17)

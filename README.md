@@ -97,6 +97,8 @@ npm test
 
 ## 跳跃、三连和技能
 
+实战的 S + J／U 与 W + J／U 已接入独立的蹲招和空中招。按住 Q（2P 为 P）可使用原方向招。 `npm run test:stance` 运行键盘输入和命中、事件计时验收， `?debug=1` 显示最近十次出招判断。素材导入方法见 `STANCE-PATCH-REPORT.md`。
+
 点按 W 小跳，长按 W 大跳。空中 K 一跳限一次，空中 S + J 可俯冲。三连最后一段可按住 J 蓄力，松手释放，按 I 可取消。技能槽标记可用的 U 和方向技能，亮紫色表示咒力够用，下一次施放会自动强化。
 
 `npm run test:motion` 执行跳跃、攻击、技能和完整人机的浏览器回归。 `node motion-frames.cjs MOTION-FRAMES.json` 导出帧数据和取消图。 `CONFIG.features.jumpV2`、`attackV2`、`skillV2` 分别控制三批功能。

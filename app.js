@@ -140,6 +140,11 @@
       }
       guide.append(row);
     }
+    if(Fight.CONFIG.features.stanceMoves){
+      const line=document.createElement("p");
+      line.textContent="S + J / U：蹲招 · W + J / U：空中招 · 1P 按住 Q、2P 按住 P：原方向招式";
+      guide.append(line);
+    }
     const tips = document.createElement("p");
     tips.textContent = ["cpu","local"].includes(mode) && Fight.CONFIG.features.skills ? "U 使用角色技能 · L 点按赌、长按反转术式 · 空格 / X 展开领域 · H 抓取" : "后＋技能 对空　空中下＋普攻 砸地　下＋技能 五条苍／乙骨紫球／宿傩横斩　宿傩前＋技能 捌　里香追敌，乙骨出招时自动协同，大招键＋技能键指挥里香压制";
     guide.append(tips);
@@ -167,6 +172,8 @@
       p.buffer.clear();
       p.wake.clear();
     }
+    match?.clearStanceTimers();
+    for(const times of pressHistory)for(const key of Object.keys(times))delete times[key];
     keysDown.clear();
     for (const map of appliedKeys) map.clear();
     inputQueue.length = 0;
@@ -354,15 +361,16 @@
     panel.hidden=!(match.enabled("skills")&&match.enabled("skillV2"));
     if(panel.hidden)return;
     const cfg=Fight.CONFIG.skills, directional=match.enabled("directionalSkills");
-    for(const [i,id] of [cfg.neutral[p.id],p.id+"SkillUp",p.id+"SkillDown"].entries()){
+    const stance=match.enabled("stanceMoves")&&!lesson;
+    for(const [i,id] of [cfg.neutral[p.id],p.id+(stance?"AirU":"SkillUp"),p.id+(stance?"CrouchU":"SkillDown")].entries()){
       const slot=byId("skill-slot-"+side+"-"+i);
-      slot.hidden=i>0&&!directional;
+      slot.hidden=i>0&&!directional&&!stance;
       const remaining=Math.max(0,(i?p.skillTimes?.[id]??0:p.abilityAt)-match.now,(p.skillLock??0)-match.now);
       const ready=p.meter>=(i?cfg.directionCost:cfg.cost);
       const percent=Math.round(100*remaining/(i?cfg.directionCooldown:cfg.baseCooldown));
       slot.dataset.enhanced=String(ready);
       slot.dataset.cooling=String(remaining>.001);
-      slot.title=Fight.moves[id].name+" · "+(remaining>.001?remaining.toFixed(1)+" 秒":ready?"强化版":"基础版");
+      slot.title=(stance&&id==="enhance"?"里香之手":Fight.moves[id].name)+" · "+(remaining>.001?remaining.toFixed(1)+" 秒":ready?"强化版":"基础版");
       slot.style.background=remaining>.001?"conic-gradient(#27374d "+percent+"%,#0b1220 0)":"";
     }
     const reason=p.skillNotice?.until>match.now?p.skillNotice.reason:null;
@@ -662,14 +670,18 @@
   function showMoveList() {
     const id=match.players[0].id;
     const list=[["J",Fight.moves[id+"1"].name],["U",neutralSkillName(id)]];
+    const stance=match.enabled("stanceMoves");
+    if(stance)for(const [key,move] of [["空中 J","AirJ"],["空中 U","AirU"],["S + J","CrouchJ"],["S + U","CrouchU"]])
+      list.push([key,Fight.moves[id+move].name]);
     if(match.enabled("directionalAttacks")) list.splice(1,0,...Object.entries(Fight.attackVariants)
-      .map(([dir,suffix])=>[{FORWARD:"→J",DOWN:"↓J",UP:"↑J"}[dir],Fight.moves[id+suffix].name]));
+      .map(([dir,suffix])=>[(stance&&dir!=="FORWARD"?"Q + ":"")+{FORWARD:"→J",DOWN:"↓J",UP:"↑J"}[dir],Fight.moves[id+suffix].name]));
     if(match.enabled("directionalSkills")&&match.enabled("skills"))
-      for(const [dir,suffix] of Object.entries(Fight.skillVariants))list.push([dir==="UP"?"↑U":"↓U",Fight.moves[id+suffix].name]);
+      for(const [dir,suffix] of Object.entries(Fight.skillVariants))list.push([(stance?"Q + ":"")+(dir==="UP"?"↑U":"↓U"),Fight.moves[id+suffix].name]);
     showOverlay("对局暂停","招式表",list.map(([key,label])=>key+" · "+label).join("　"),[["继续对战",()=>togglePause()],["返回首页",goHome]]);
   }
 
   function neutralSkillName(id) {
+    if(id==="edge"&&match?.enabled("stanceMoves"))return "里香之手";
     return ({pulse:"突进拳",prism:"咒力标记",shear:"斩击波",edge:"咒力强化"})[id];
   }
 
@@ -697,10 +709,13 @@
     }
   }
 
+  const pressHistory=[{},{}];
+  let inputOrder=0;
   function readInputs(boundary) {
     const starts = [{}, {}];
     const directionsAtPress = [{}, {}];
     const recentDirections = [{}, {}];
+    const wallTimes=[{},{}], directionPresses=[{},{}], order=[{},{}], legacyDirection=[false,false];
     while (inputQueue.length && inputQueue[0].at <= boundary + 0.0001) {
       const { side, code, action, down, at } = inputQueue.shift();
       const active = appliedKeys[side];
@@ -709,17 +724,26 @@
         active.delete(code);
         continue;
       }
+      if(action==="up"||action==="down")pressHistory[side][action]=at;
       if (![...active.values()].includes(action)) {
         const elapsed = Math.max(0, Math.min(stepMs, at - (boundary - stepMs)));
         starts[side][action] ??= match.now + elapsed / 1000;
         directionsAtPress[side][action] = new Set(active.values());
+        wallTimes[side][action]=at;
+        order[side][action]=++inputOrder;
+        if(action==="attack"||action==="skill"){
+          directionPresses[side]={...pressHistory[side]};
+          legacyDirection[side]=active.has(side===0?"KeyQ":"KeyP");
+        }
       }
       active.set(code, action);
     }
     return starts.map((times, side) => ({
       held: new Set(appliedKeys[side].values()),
       pressed: new Set(Object.keys(times)),
-      times, atPress: directionsAtPress[side], recentDirections:Object.keys(recentDirections[side])
+      times, atPress: directionsAtPress[side], recentDirections:Object.keys(recentDirections[side]),
+      wallTimes:wallTimes[side],directionPresses:directionPresses[side],order:order[side],
+      physical:!lesson,legacyDirection:legacyDirection[side]
     }));
   }
 
@@ -751,7 +775,8 @@
       startLesson(false);
       return;
     }
-    const side = bindings[0][event.code] ? 0 : !lesson && mode === "local" && bindings[1][event.code] ? 1 : -1;
+    const side = bindings[0][event.code]||event.code==="KeyQ" ? 0 :
+      !lesson && mode === "local" && (bindings[1][event.code]||event.code==="KeyP") ? 1 : -1;
     if (side < 0 || (down && (event.ctrlKey || event.metaKey || event.altKey))) return;
     if (!down && !keysDown.has(event.code)) return;
     if (down && event.target instanceof HTMLElement && event.target.closest("button, input")) arena.focus();
@@ -762,7 +787,7 @@
     const now = performance.now();
     const eventTime = event.timeStamp;
     const at = eventTime > 0 && eventTime <= now ? eventTime : now;
-    inputQueue.push({ side, code: event.code, action: bindings[side][event.code], down, at });
+    inputQueue.push({ side, code: event.code, action: bindings[side][event.code]??"legacyDirection", down, at });
   }
 
   function startConversation() {
@@ -927,7 +952,7 @@
   let lastFrame;
   let finishAccumulator = 0;
 
-  const build = "skill2";
+  const build = "stance1";
   let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
   function snapshot() {
     return { build, screen, phase: match?.phase, paused, lesson:lesson?.state(), intro:conversation&&{...conversation}, moveTitle:moveTitle&&{...moveTitle}, audio:{activeVoices:audioManager.activeVoices?.size??0, domain:audioManager.domain, tense:audioManager.tense, muted:audioManager.muted, music}, timeScale: paused || screen !== "fight" ? 1 : match?.timing.timeScale ?? 1, now: match?.now, time: match?.time, wins: match?.wins.slice(),
@@ -940,6 +965,7 @@
         skillCast:p.action?.skillV2?{enhanced:p.action.enhanced,cost:p.action.cost,range:p.action.range,
           damage:p.action.damage,aim:p.action.aimAngle??null}:null,
         skillNotice:p.skillNotice?.until>match.now?p.skillNotice.reason:null,skillLock:Math.max(0,(p.skillLock??0)-match.now),
+        wounds:p.wounds??0, inputLog:debug?(p.inputLog??[]).map(entry=>({...entry})):undefined,
         facing:p.facing,state:p.reverse?"reverse":p.stun?"stun":p.pose,stun:p.stun,guard:!!p.guarding,guardMeter:p.guardMeter,guardBreakUntil:p.guardBreakUntil,guardEvadeUntil:p.guardEvadeUntil,perfectUntil:p.perfectUntil,
         action:p.action?.id,actionAge:p.action?.age,actionPhase:p.action?.phase,lockedFacing:p.action?.facing,skillCooldown:Math.max(0,p.abilityAt-match.now)})),
       ai: cpu && { ...(debug?{d:cpu.adaptation,tuning:cpu.tuning,perfectAttempts:cpu.perfectAttempts??0}:{}), personality:cpu.personality,decision:cpu.decision,reason:cpu.rejection,next:cpu.nextDecision },
@@ -1061,7 +1087,9 @@
     prompt.hidden=!live||(!match.entrance&&match.roundTicks*Fight.config.step>=.65);
     if(!prompt.hidden) setText(prompt,match.entrance?"READY":"FIGHT");
     tips.hidden=!live;
-    if(live && match.enabled("directionalAttacks") && match.round<=2 && match.roundTicks*Fight.config.step<8)
+    if(live && match.enabled("stanceMoves") && match.round<=2 && match.roundTicks*Fight.config.step<8)
+      setText(tips,"S + J / U　蹲招\n跳跃时 J / U　空中招\n按住 Q　原方向招式");
+    else if(live && match.enabled("directionalAttacks") && match.round<=2 && match.roundTicks*Fight.config.step<8)
       setText(tips,"面向对手 + J　突进击\nS + J　下段扫腿\nW 后立刻按 J　升龙击");
     else if(live) setText(tips,"A / D 移动 · J 攻击 · U 技能 · I 防御"+(match.round<=2&&match.roundTicks*Fight.config.step<4?"　先按 J 试试":""));
     const panel=byId("debug-panel");

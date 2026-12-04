@@ -28,7 +28,7 @@
     p.pose=moves[key]?(moves[key].dash||moves[key].airDash?"dash":"attack"):key;
     const definition=moves[key];
     if(definition) m.startAction(p,key,facing);
-    if(key.endsWith("Air")||key.endsWith("Slam")||key==="dive")p.y=66;
+    if(key.endsWith("Air")||/Air[JU]$/.test(key)||key.endsWith("Slam")||key==="dive")p.y=66;
     if(moves[key]?.airDash||Fight.CONFIG.features.jumpV2&&key.endsWith("Slam")){
       m.showcase=true;
       m.beginJump(p,0,true);
@@ -41,7 +41,8 @@
       const x=p.x-start, time=i/fps;
       c.clearRect(0,0,width,height);
       c.save(); c.translate(origin+x,floor);
-      FighterArt.draw(c,p,time,p.x,rival);
+      const neutral=()=>FighterArt.draw(c,p,time,p.x,rival);
+      if(!StanceArt.draw(c,p,neutral))neutral();
       c.restore();
       const data=c.getImageData(0,0,width,height);
       let l=width,r=-1,t=height,b=-1;
@@ -102,7 +103,7 @@
     const minMax=list=>[Math.min(...list),Math.max(...list)].map(v=>+v.toFixed(3));
     const floorDrift=valid.map(f=>Math.abs(f.rect.bottom-samples[0].rect.bottom)/idle.height);
     const jumps=samples.slice(1).map((f,i)=>Math.abs(f.x-samples[i].x)/idle.height);
-    return {role:id,action:key,frames:samples.length,seconds:+(a?a.startup+a.active+a.recovery:duration(key)).toFixed(3),
+    return {role:id,action:key,sourceFrames:StanceArt.frames(),frames:samples.length,seconds:+(a?a.startup+a.active+a.recovery:duration(key)).toFixed(3),
       idleHeight:idle.height,heightRatio:minMax(heightRatio),aspectRatio:minMax(aspect),
       visibleSoleDrift:+Math.max(...floorDrift).toFixed(3),
       jumpRatio:+Math.max(...jumps).toFixed(3),displacement:+samples.at(-1).x.toFixed(2),

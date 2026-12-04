@@ -352,7 +352,7 @@
       if(p.status?.summon) summon(c,p.status.summon,fightTime);
       const y=FLOOR-elevation, action=p.action;
       SkillArt.aura(c,p,y,fightTime);
-      if(action?.skillV2&&action.phase==="startup"){
+      if(action?.skillV2&&!action.rikaHand&&action.phase==="startup"){
         const color=Fight.fighters[p.id].color;
         c.save();c.globalAlpha=action.enhanced?.80:.44;
         disc(c,x+action.facing*25,y-64,action.enhanced?16:9,action.enhanced?13:7,color);
@@ -365,7 +365,7 @@
         disc(c,x+action.facing*22,y-62,8+tier*4,8+tier*4,color);
         c.restore();
       }
-      if(action?.id!=='pull' && action?.phase==='startup' && action.range>45) {
+      if(action?.id!=='pull' && !action?.rikaHand && action?.phase==='startup' && action.range>45) {
         const toward=action.facing||p.facing, x2=limit(p.x+toward*action.range,35,W-35);
         line(c,i===0?'#78e6ef75':'#fcb47c75',1.5,[p.x,y-6],[x2,y-6],[x2,y-13]);
       }
@@ -377,7 +377,12 @@
       c.save(); c.translate(x,y);
       if(match?.lessonGhost&&i===0)c.globalAlpha=.78;
       if(match?.entrance) disc(c,0,-64,59,105,'#eaffff16');
-      if(!FighterArt.draw(c,p,fightTime,x,players[1-i]))body(c,p,fightTime,i);
+      const drawFighter=()=>{if(!FighterArt.draw(c,p,fightTime,x,players[1-i]))body(c,p,fightTime,i);};
+      if(!StanceArt.draw(c,p,drawFighter))drawFighter();
+      if(action?.stanceMove&&!action.rikaHand&&!StanceArt.hasFrame(p)){
+        c.fillStyle="#dbb5f5";c.font="10px system-ui";c.textAlign="center";
+        c.fillText("动作占位",0,-112);
+      }
       c.restore();
       SkillArt.ready(c,p,y,fightTime);
       if(match) {
@@ -418,6 +423,7 @@
       disc(c,relic.x,y,6,6,'#7546b4');
     }
     for(const e of match?.effects||[]) {
+      if(StanceArt.effect(c,e,FLOOR))continue;
       if(e.type==='horizontal-warning') continue;
       if(e.type==='diagonal') {
         SkillArt.diagonalMarker(c,e,FLOOR);

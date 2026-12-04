@@ -321,6 +321,45 @@
   }
 
   const directionKeys = ["up","down","left","right"];
+  CONFIG.features.stanceMoves = true;
+  CONFIG.stance = { crouchWindow:.08, airWindow:.12, pressureBuffer:.20, guardRelease:.12,
+    delayed:.30, delayedLimit:.50, delayedScale:.60, slamRadius:1.2, slamScale:.50, slamSpeed:670,
+    fireSpeed:1.4, fireRadius:.8, fireSplash:.30, pressureGuard:20 };
+  const stanceProfiles={
+    pulse:[
+      ["空中落拳",.07,.12,.15,1,1.85,{minHeight:-84,maxHeight:20}],
+      ["逕庭拳·坠",.10,.09,.25,1.15,1.20,{verticalSlam:true,level:"overhead",stun:.30,landingMiss:.25,breakArmor:true}],
+      ["低位拳",.085,.08,.18,1,1.55,{level:"low",minHeight:-12,maxHeight:39}],
+      ["踏地重拳",.15,.095,.28,1.35,1.62,{level:"low",minHeight:-12,maxHeight:39,down:.42}]
+    ],
+    prism:[
+      ["坠掌",.08,.12,.16,1,2,{minHeight:-85,maxHeight:19}],
+      ["赫·斥力环",.12,.09,.24,1.35,1.55,{radial:true,minHeight:-112,maxHeight:64,push:72}],
+      ["低位扫踢",.095,.085,.18,1,1.80,{level:"low",minHeight:-12,maxHeight:51,launch:225,stun:.30,comboStage:1,push:0}],
+      ["苍",.15,.04,.25,1.15,8.8,{projectile:"blueOrb",speed:365,height:29,pullShort:46,push:0}]
+    ],
+    shear:[
+      ["解·空斩",.085,.12,.19,1.08,2.35,{minHeight:-84,maxHeight:18}],
+      ["开·火焰箭",.14,.06,.28,1.20,8,{projectile:"fireArrow",angle:-45,speed:590*CONFIG.stance.fireSpeed,height:32,fireArrow:true,push:50}],
+      ["解·低斩",.085,.08,.18,1,2.05,{level:"low",minHeight:-12,maxHeight:51}],
+      ["捌·地裂斩",.17,.07,.32,1.35,9.4,{projectile:"slice",speed:620,height:12,template:"projectile",level:"low",extraGuard:CONFIG.stance.pressureGuard,wound:true}]
+    ],
+    edge:[
+      ["斜落突刺",.075,.13,.16,1.30,1.6,{swordDive:true,level:"overhead",stun:.19,landingMiss:.16}],
+      ["里香降临",.16,.10,.26,1.45,1.5,{rikaDrop:true,down:.54,stun:.36}],
+      ["居合·低斩",.07,.09,.22,1.05,1.6,{level:"low",minHeight:-12,maxHeight:CONFIG.skills.bodyHeight.edge*.35,stepDistance:CONFIG.moves.bodyWidths.edge*.8,push:17,comboStage:1}],
+      ["里香·地突之手",.18,.09,.35,1.30,1.2,{rikaHand:true,launch:350,stun:.39}]
+    ]
+  };
+  for(const [id,profiles] of Object.entries(stanceProfiles)){
+    for(const [i,[name,startup,active,recovery,scale,reach,extra]] of profiles.entries()){
+      const suffix=["AirJ","AirU","CrouchJ","CrouchU"][i], skill=i%2===1;
+      const category=["↑J","↑U","↓J","↓U"][i];
+      moves[id+suffix]=move(name,startup,active,recovery,moves[id+"1"].damage*scale,
+        CONFIG.moves.bodyWidths[id]*reach,{...extra,stanceMove:true,stanceSkill:skill,variantCooldown:1.6,
+          skillDirection:skill?(i===1?"UP":"DOWN"):undefined,category});
+    }
+  }
   const attackVariants = { FORWARD:"DirForward", DOWN:"DirDown", UP:"DirUp" };
   for (const id of Object.keys(fighters)) {
     const basic=moves[id+"1"], r=CONFIG.moves;
@@ -600,13 +639,50 @@
         const relative=horizontal({held:heldAtPress}) || Number(recent("right"))-Number(recent("left"));
         const face=Math.sign(this.players[1-p.index].x-p.x)||p.facing;
         const semantic=up ? "UP" : recent("down") ? "DOWN" : relative*face>0 ? "FORWARD" : relative*face<0 ? "BACK" : null;
+        const physical=this.enabled("stanceMoves")&&input.physical&&!input.legacyDirection&&["attack","skill"].includes(key);
+        const activeAtPress=input.atPress?.[key]??held;
+        const order=input.order?.[key]??0;
+        const rule=CONFIG.stance;
+        const since=dir=>((input.wallTimes?.[key]??0)-(input.directionPresses?.[dir]??-Infinity))/1000;
+        const upSameFrame=input.wallTimes?.up!=null&&Math.abs(input.wallTimes.up-input.wallTimes[key])<=config.step*1000;
+        const recentUp=since("up")<=rule.airWindow||upSameFrame;
+        const variant=physical?(p.y||recentUp?"Air":activeAtPress.has("down")||since("down")<=rule.crouchWindow?"Crouch":""):null;
+        const log=physical?this.logInput(p,key,variant,p.blockstun?"防御硬直":p.rise||p.knockdown?"起身中":p.stun?"受击硬直":"已缓冲"):null;
+        if(physical&&(held.has("guard")||activeAtPress.has("guard"))){
+          log.reason="防御优先";
+          p.buffer.delete(key);
+          continue;
+        }
         p.buffer.set(key, {
           time, semantic, dir: horizontal({ held: heldAtPress }), down: heldAtPress.has("down"), guard: held.has("guard"),
-          super: held.has("super") || pressed.has("super"),
+          super: held.has("super") || pressed.has("super"), physical, variant,
+          order, wantsJump:recentUp, pressure:physical&&(p.stun>0||p.blockstun>0||p.rise>0||p.knockdown>0||p.landDown>0),
+          log,
         });
+      }
+      const attack=p.buffer.get("attack"), skill=p.buffer.get("skill");
+      if(input.physical&&held.has("guard")){
+        for(const [key,command] of [["attack",attack],["skill",skill]]){
+          if(!command?.physical)continue;
+          if(command.log)command.log.reason="防御优先";
+          p.buffer.delete(key);
+        }
+      } else if(attack&&skill&&(attack.pressure||skill.pressure)){
+        const old=attack.order>skill.order?"skill":"attack";
+        const ignored=p.buffer.get(old);
+        if(ignored.log)ignored.log.reason="已由较新的输入替换";
+        p.buffer.delete(old);
       }
       p.previous = held;
       return { held, pressed };
+    }
+
+    logInput(p,key,variant,reason){
+      p.inputLog??=[];
+      const entry={at:this.now,key:key==="attack"?"J":"U",variant:variant==="Air"?"空中":variant==="Crouch"?"蹲":"地面",reason};
+      p.inputLog.push(entry);
+      if(p.inputLog.length>10)p.inputLog.shift();
+      return entry;
     }
 
     trySuper(p, opponent) {
@@ -723,7 +799,7 @@
       for (const [key, buffered] of p.buffer) {
         const pulseLink=key==="attack"&&(p.action?.id==="pulse1"||p.action?.id==="pulse2");
         const newSkill=key==="skill"&&this.enabled("skills")&&this.enabled("skillV2");
-        const limit = newSkill ? CONFIG.skills.buffer : this.enabled("input") ? (pulseLink?CONFIG.input.pulseLinkBuffer:CONFIG.input.buffer) : key === "super" ? config.superBuffer :
+        const limit = buffered.pressure ? CONFIG.stance.pressureBuffer+2*config.step : newSkill ? CONFIG.skills.buffer : this.enabled("input") ? (pulseLink?CONFIG.input.pulseLinkBuffer:CONFIG.input.buffer) : key === "super" ? config.superBuffer :
           key === "attack" || key === "skill" ? config.actionBuffer : config.inputBuffer;
         const awaitingPrismLink = key === "attack" && p.action?.stepDistance !== undefined &&
           (p.action.id === "prism1" || p.action.id === "prism2") && (p.action.phase !== "recovery" || p.prismLink?.until >= this.now);
@@ -731,8 +807,9 @@
           buffered.time>=p.action.startedAt;
         if (!awaitingPrismLink && !retainingChain && this.now - buffered.time > limit + epsilon) {
           p.buffer.delete(key);
+          if(buffered.log)buffered.log.reason=p.stun||p.blockstun||p.rise?"缓冲到期：仍在硬直":"缓冲到期：当前状态不允许";
           if(newSkill){
-            const id=this.skillRequest(p,buffered).id;
+            const id=buffered.variant?p.id+buffered.variant+"U":this.skillRequest(p,buffered).id;
             this.rejectSkill(p,id&&!this.skillReady(p,id)?"cooldown":"state");
           }
         }
@@ -763,7 +840,7 @@
       if (this.cutIn) reset(this.cutIn, "duration", Math.max(...Object.values(superCutIns),CONFIG.domain.intro)+limits.domainGrace, CONFIG.domain.intro);
       for (const p of this.players) {
         if(p.jump && (!Number.isFinite(p.jump.speed)||this.now-p.jump.at>CONFIG.jump.full*3))p.jump=null;
-        reset(p,"landingUntil",this.now+CONFIG.jump.diveMiss,0);
+        reset(p,"landingUntil",this.now+Math.max(CONFIG.jump.diveMiss,.25),0);
         reset(p,"skillLock",this.now+Math.max(CONFIG.skills.lock,CONFIG.directionalSkills.lock),0);
         if(p.skillNotice)reset(p.skillNotice,"until",this.now+CONFIG.skills.notice,0);
         if(p.action?.charge&&this.now-p.action.startedAt>CONFIG.moves.module.charge.watchdog+epsilon){
@@ -779,6 +856,33 @@
         reset(p,"guardEvadeUntil",this.now+CONFIG.guard.retreatTime,0);
         reset(p,"boundUntil",this.now+CONFIG.domain.freeze+limits.domainGrace,this.now);
       }
+      this.pending=this.pending.filter(e=>e.type!=="stanceEcho"||
+        Number.isFinite(e.due)&&e.due<=this.now+CONFIG.stance.delayedLimit+epsilon);
+    }
+
+    clearStanceTimers(){
+      this.pending=this.pending.filter(entry=>entry.type!=="stanceEcho");
+    }
+
+    startStance(p,input,key,horizontalInput,held){
+      const air=input.variant==="Air", id=p.id+input.variant+(key==="skill"?"U":"J");
+      if(key==="skill"&&(!this.enabled("skills")||!this.skillReady(p,id))) {
+        if(input.log)input.log.reason=this.enabled("skills")?"技能冷却中":"技能不可用";
+        return false;
+      }
+      if(air&&!p.y){
+        if(!input.wantsJump){
+          p.buffer.delete(key);
+          if(input.log)input.log.reason="已经落地";
+          return false;
+        }
+        p.buffer.delete("up");
+        this.beginJump(p,horizontalInput,held.has("up"));
+      }
+      p.buffer.delete(key);
+      if(input.log)input.log.reason="已发动";
+      this.startAction(p,id,p.facing,key);
+      return true;
     }
 
     faceOpponent(p, opponent) {
@@ -914,9 +1018,29 @@
       const forward = attack && direction(attack) > 0;
       const cancel = (ids) => !!(confirmed && ids.includes(chain)||combo?.stage<3&&ids.includes(combo.id));
       const consume = (...keys) => keys.forEach((key) => b.delete(key));
+      if(this.enabled("stanceMoves")&&h.has("guard")&&[attack,skill].some(command=>command?.physical)){
+        for(const key of ["attack","skill"]){
+          const command=b.get(key);
+          if(!command?.physical)continue;
+          if(command.log)command.log.reason="防御优先";
+          b.delete(key);
+        }
+        p.guarding=!air&&!p.action;
+        return;
+      }
       if(!air&&p.landingUntil>this.now){
-        if(p.hardLanding||!attack)return;
+        if(p.hardLanding||(!attack&&!skill?.variant))return;
         p.landingUntil=0;
+      }
+      if(this.enabled("stanceMoves")){
+        const requests=[["attack",attack],["skill",skill]].filter(([,command])=>command?.variant);
+        requests.sort((a,b)=>b[1].order-a[1].order);
+        for(const [key,command] of requests){
+          if(free||key==="attack"&&combo?.stage<3||key==="skill"&&(confirmed||combo)){
+            if(this.startStance(p,command,key,horizontalInput,h))return;
+          } else if(command.log)command.log.reason="当前动作不可取消";
+        }
+        if(requests.length)return;
       }
       if(p.jump) {
         p.jump.steer=free?horizontalInput:0;
@@ -950,7 +1074,10 @@
 
       if (skill && this.enabled("skills") && this.enabled("skillV2")) {
         const canCast=free||confirmed||canSkill||combo?.stage===3;
-        if(canCast&&this.trySkillV2(p,opponent,skill,horizontalInput,h.has("up")))return;
+        if(canCast&&this.trySkillV2(p,opponent,skill,horizontalInput,h.has("up"))){
+          if(skill.log)skill.log.reason="已发动";
+          return;
+        }
       } else if (skill && this.enabled("skills")) {
         if (this.enabled("directionalSkills")) {
           const onJump = skill.semantic==="UP" && (free && !air && b.has("up") || air && p.vy>0 &&
@@ -1045,6 +1172,7 @@
         }
         if (id) {
           consume("attack");
+          if(attack.log)attack.log.reason="已发动";
           this.startAction(p,id,p.facing);
           return;
         }
@@ -1060,6 +1188,8 @@
           if (!p.action) id = p.id + (attack.down ? "Slam" : "Air");
         } else if (attack.down) {
           if (free) id = p.id + "Low";
+        } else if(combo?.id.endsWith("CrouchJ")&&combo.result==="hit") {
+          id=p.id+"1";
         } else {
           switch (p.id) {
             case "prism":
@@ -1098,6 +1228,7 @@
         }
         if (id) {
           consume("attack");
+          if(attack.log)attack.log.reason="已发动";
           this.startAction(p, id, this.lastTrain && attack.dir ? attack.dir : p.facing);
           if(p.action?.comboStage===3&&h.has("attack")){
             p.action.charge={tier:0};
@@ -1159,6 +1290,8 @@
       p.buffer.delete("skill");
       this.startAction(p,id,p.facing,"skill");
       const a=p.action;
+      if(id==="enhance"&&input.physical&&this.enabled("stanceMoves"))
+        Object.assign(a,{name:"里香之手",rikaPalm:true,damage:moves.edge1.damage*1.15,range:105});
       p.meter-=cost;
       p.skillLock=this.now+tune.lock;
       const cooldown=enhanced?(moves[id].variantCooldown??CONFIG.skill.cooldown):(directional?tune.directionCooldown:tune.baseCooldown);
@@ -1251,6 +1384,17 @@
         p.turnAt=null;
         p.comboConfirm=null;
       }
+      if(m.stanceSkill){
+        const rule=CONFIG.skills, enhanced=p.meter>=rule.directionCost;
+        p.meter-=enhanced?rule.directionCost:0;
+        p.skillLock=this.now+rule.lock;
+        action.skillCooldown=enhanced?m.variantCooldown:rule.directionCooldown;
+        (p.skillTimes??={})[id]=this.now+action.skillCooldown;
+        action.skillV2=true;
+        action.enhanced=enhanced;
+        action.cost=enhanced?rule.directionCost:0;
+        if(enhanced)action.damage*=rule.scale;
+      }
       p.action = action;
       if(m.airDash)this.effect("blink",p,p.x,p.y+48,CONFIG.jump.dash,{x2:p.x+facing*CONFIG.moves.bodyWidths[p.id],y2:p.y+48});
       if (p.jump&&id.endsWith("Air")) {
@@ -1269,6 +1413,8 @@
       p.linkId = "";
       p.linkUntil = 0;
       this.emit(m.super ? "super" : "action", p, { move: id, name: action.name, category:action.category });
+      if(m.stanceSkill)this.emit("skill-cast",p,{move:id,category:action.category,enhanced:action.enhanced,
+        cost:action.cost,cooldown:action.skillCooldown,startup:action.startup,active:action.active,recovery:action.recovery});
       if (action.line) this.queueLine(p, action, this.players[1 - p.index]);
       if (action.glow) this.effect("combo", p, p.x, p.y + 76, 0.32);
       if (superCutIns[id]) {
@@ -1342,6 +1488,7 @@
     advance(p, dt = config.step) {
       if (p.clutched) return;
       const j=CONFIG.jump, jump=p.jump, a=p.action;
+      const hanging=a?.verticalSlam&&a.phase==="startup"&&(p.y>.11||a.age>0);
       if(jump&&p.y){
         if(jump.wantsShort&&!jump.cut&&p.vy>0&&!a?.airDash){
           const left=Math.max(config.step,j.short-(this.now-jump.at));
@@ -1350,7 +1497,15 @@
         }
         const correcting=(jump.steer??0)*fighters[p.id].speed*j.steer*dt;
         jump.speed=clamp(jump.speed+correcting,-fighters[p.id].speed*j.forward,fighters[p.id].speed*j.forward);
-        if(a?.airDash){
+        if(hanging){
+          p.vy=0;
+        } else if(a?.verticalSlam&&a.phase==="active"){
+          p.vy=-CONFIG.stance.slamSpeed;
+        } else if(a?.swordDive&&a.phase==="active"){
+          p.vy=-j.diveSpeed;
+          const gap=(this.players[1-p.index].x-p.x)*a.facing;
+          p.x=clamp(p.x+a.facing*Math.min(j.diveSpeed*dt,Math.max(0,gap-config.bodyGap)),config.minX,config.maxX);
+        } else if(a?.airDash){
           const ease=t=>1-(1-clamp(t/j.dash,0,1))**2;
           const distance=CONFIG.moves.bodyWidths[p.id]*j.dashWidths;
           p.x=clamp(p.x+a.facing*distance*(ease(a.age+dt)-ease(a.age)),config.minX,config.maxX);
@@ -1366,15 +1521,18 @@
         p.spentCoyote = false;
         p.vy = Math.max(0, p.vy);
       }
-      if (p.y || p.vy > 0) {
+      if ((p.y || p.vy > 0)&&!hanging) {
         p.vy -= (jump?j.gravity:config.gravity) * dt;
         p.y = Math.max(0, p.y + p.vy * dt);
         if (!p.y) {
           p.vy = 0;
           if(jump){
             p.jump=null;
-            p.hardLanding=!!(a?.jumpDive&&!a.connected);
-            p.landingUntil=this.now+(p.hardLanding?j.diveMiss:j.landing);
+            const landingMiss=a?.landingMiss&&!a.connected;
+            p.hardLanding=!!(landingMiss||a?.jumpDive&&!a.connected);
+            p.landingUntil=this.now+(landingMiss?a.landingMiss:p.hardLanding?j.diveMiss:j.landing);
+            if(a?.verticalSlam&&!a.touched)a.landingImpact=true;
+            if(a?.swordDive&&!a.connected)p.action=null;
             if(a?.airDash||a?.jumpDive||a?.id.endsWith("Air"))p.action=null;
             if(a?.connected&&a.id.endsWith("Air"))p.linkUntil=Math.max(p.linkUntil,this.now+j.airLink);
             this.emit("land",p,{diveMiss:p.hardLanding});
@@ -1464,7 +1622,24 @@
     updateAction(p, opponent, impacts) {
       const a = p.action;
       if (!a) return;
+      const width=CONFIG.moves.bodyWidths[p.id];
+      if(a.landingImpact) {
+        a.landingImpact=false;
+        a.touched=true;
+        const radius=width*CONFIG.stance.slamRadius;
+        this.effect("stance-ring",p,p.x,5,.23,{range:radius});
+        if(Math.abs(opponent.x-p.x)<=radius&&opponent.y<=35){
+          impacts.push({source:p,target:opponent,facing:towards(p.x,opponent.x)||a.facing,
+            move:{...a,id:"pulseSlamWave",damage:a.damage*CONFIG.stance.slamScale,verticalSlam:false,down:0,stun:.12,level:"mid"}});
+        }
+      }
       if (a.newlyActive) {
+        if(a.rikaDrop||a.rikaHand||a.rikaPalm){
+          const centre=p.x+a.facing*a.range;
+          const variant=a.rikaDrop?"rika_body_down":a.rikaHand?"rika_hand_up":"rika_palm";
+          this.effect("stance-rika",p,a.rikaPalm?p.x:centre,0,a.active+.14,{variant,range:width,facing:a.facing});
+        }
+        if(a.radial)this.effect("stance-ring",p,p.x,p.y+34,.23,{range:a.range});
         if(a.markHeight||a.skillMark){
           const owned=this.zones.filter(z=>z.owner===p);
           if(owned.length>=CONFIG.skill.limit)this.zones.splice(this.zones.indexOf(owned[0]),1);
@@ -1490,7 +1665,10 @@
         const lowPull = a.pull && opponent.pulled && opponent.stun;
         const validEcho = !a.echo || opponent.status.mark && opponent.markOwner === p.index &&
           Math.abs(p.x - opponent.x) >= config.drawBonus.minimumEchoRange;
-        if (!lowPull && validEcho && this.inRange(p.x, p.y, a.facing, a, opponent)) {
+        const inRange=a.rikaDrop||a.rikaHand ?
+          Math.abs(opponent.x-(p.x+a.facing*a.range))<=width/2&&(opponent.x-p.x)*a.facing>=0&&opponent.y<=(a.rikaDrop?140:48) :
+          this.inRange(p.x, p.y, a.facing, a, opponent);
+        if (!lowPull && validEcho && inRange) {
           a.touched = true;
           impacts.push({ source: p, target: opponent, move: a, facing: a.facing, action: a });
         }
@@ -1515,6 +1693,11 @@
     inRange(x, y, facing, a, target) {
       const dx = (target.x - x) * facing;
       if (dx < -CONFIG.facingTolerance || dx > a.range + epsilon) return false;
+      if(a.verticalSlam)return dx<=a.range&&y-target.y>=-5&&y-target.y<=22;
+      if(a.swordDive) {
+        const width=CONFIG.moves.bodyWidths.edge, drop=y+46-(target.y+36);
+        return (dx+drop)*Math.SQRT1_2<=a.range&&drop>=-4&&Math.abs(drop-dx)*Math.SQRT1_2<=width*.125;
+      }
       if (a.grab) return target.y <= 1;
       if(this.enabled("jumpV2")&&(a.antiAir||a.skillDirection==="UP")&&target.jump&&
         this.now-target.jump.at<CONFIG.jump.antiAirGrace-epsilon)return false;
@@ -1677,7 +1860,18 @@
           (x - previous) * q.facing >= -CONFIG.facingTolerance &&
           x >= Math.min(previous, q.x) - q.radius && x <= Math.max(previous, q.x) + q.radius &&
           q.y + q.radius >= y + 3 && q.y - q.radius <= y + h;
-        if (collides(target.x, target.y, target.crouching ? 60 : 105) && !this.invulnerable(target)) {
+        const contact=collides(target.x,target.y,target.crouching?60:105)&&!this.invulnerable(target);
+        if(q.move.fireArrow&&(contact||q.y<=0)){
+          const radius=CONFIG.moves.bodyWidths.shear*CONFIG.stance.fireRadius;
+          this.effect("stance-ring",source,q.x,Math.max(4,q.y),.28,{range:radius,fire:true});
+          if(contact)impacts.push({source,target,move:q.move,facing:q.facing});
+          if(contact||(target.x-q.origin)*q.facing>=-CONFIG.facingTolerance&&Math.hypot(target.x-q.x,target.y+28-q.y)<=radius){
+            impacts.push({source,target,facing:q.facing,move:{...q.move,id:"shearFireSplash",
+              damage:moves.shear1.damage*CONFIG.stance.fireSplash*(q.move.enhanced?CONFIG.skills.scale:1),unscaled:true,push:0}});
+          }
+          return false;
+        }
+        if (contact) {
           impacts.push({ source, target, move: q.move, field: q.field, facing: q.facing });
           return false;
         }
@@ -1862,7 +2056,7 @@
         return;
       }
       const cost=m.projectile?g.projectile:m.skillDirection||m.category==="U"?g.skill:m.direction?g.direction:g.normal;
-      target.guardMeter=Math.max(target.guardProtectedUntil>this.now?1:0,target.guardMeter-cost*(m.guardScale??1));
+      target.guardMeter=Math.max(target.guardProtectedUntil>this.now?1:0,target.guardMeter-cost*(m.guardScale??1)-(m.extraGuard??0));
       if(target.guardMeter===0){
         target.guardBreakUntil=this.now+g.breakStun;
         target.stun=Math.max(target.stun,g.breakStun);
@@ -1935,6 +2129,11 @@
       const scale = m.unscaled ? 1 : getScale(target.combo);
       target.guardRead = null;
       this.damage(source, target, m, (m.damage * (m.airMultiplier && target.y>0 ? m.airMultiplier/CONFIG.moves.UP.multiplier : 1) + (impact.counter ? m.counterBonus : 0) + (impact.punish ? m.punishBonus : 0)) * scale, impact.sourceMeterLocked, impact.targetMeterLocked);
+      if(m.verticalSlam){
+        const echo=this.queueHit("stanceEcho",source,CONFIG.stance.delayed,m,{id:"pulseStanceEcho",damage:m.damage*CONFIG.stance.delayedScale,
+          exactDamage:target.lastDamage*CONFIG.stance.delayedScale,unscaled:true,level:"mid",down:.44,stun:.20});
+        echo.targetIndex=target.index;
+      }
       if (source.id === "edge" && source.domain && action?.inputKey === "attack" && !m.super) {
         this.damage(source,target,{super:true,domain:true},m.damage * CONFIG.yuta.followDamage);
         this.effect("hit",source,x,y,CONFIG.hitstop.flashLife,{facing});
@@ -2050,7 +2249,8 @@
       if (m.delayed) {
         bounce = this.queueHit("delayed", source, .20, m, { id: "pulseDelayed", name: "重拍回震", damage: 7, stun: .18 });
       }
-      if ((this.enabled("blackFlash") || source.id === "pulse") && action && !m.grab && (!m.antiAir || m.direction==="UP") && !m.slam && m.damage && !m.super && !action.flashOpened) {
+      if ((this.enabled("blackFlash") || source.id === "pulse") && action && !m.stanceSkill &&
+        !m.grab && (!m.antiAir || m.direction==="UP") && !m.slam && m.damage && !m.super && !action.flashOpened) {
         action.flashOpened = true;
         source.status.blackFlash = {
           originFacing: facing, since: this.now, opens: this.now + config.flashOpen, closes: this.now + config.flashClose,
@@ -2097,7 +2297,7 @@
             source.comboSpeed = Math.min(CONFIG.skill.comboCap, (source.comboSpeed ?? 0) + 1);
             source.speedAt = this.now;
           }
-          if ((target.wounds ?? 0) >= CONFIG.skill.wound && source.id === "shear") { amount += CONFIG.skill.bonus; target.wounds = 0; }
+          if ((target.wounds ?? 0) >= CONFIG.skill.wound && source.id === "shear"&&!m.fireArrow) { amount += CONFIG.skill.bonus; target.wounds = 0; }
           if (m.id === "showcaseSlash" || m.wound) target.wounds = (target.wounds ?? 0) + 1;
         }
         if (m.blackFlash) {
@@ -2114,9 +2314,10 @@
         target.lastGuardPressure=this.now;
         if(target.guardBreakUntil>this.now)amount*=CONFIG.guard.breakDamage;
       }
-      const loss = Math.min(target.hp, Math.max(0, Math.round(amount * 10) / 10));
+      const loss = Math.min(target.hp, Math.max(0, Math.round((m.exactDamage??amount) * 10) / 10));
       target.hp = Math.max(0, target.hp - loss);
       if (loss > 0) {
+        this.pending=this.pending.filter(entry=>entry.type!=="stanceEcho"||entry.source!==target);
         target.guardRead = null;
         target.readSuccessUntil = 0;
       }

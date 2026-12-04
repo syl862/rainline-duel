@@ -95,9 +95,12 @@ if __name__=="__main__":
             page.clock.run_for(390)
             page.keyboard.press("KeyJ")
             tick_until(page,lambda s:any(e["type"]=="block" and e.get("move")=="pulse1" for e in s["events"]))
+            patch=page.evaluate("!!Fight.CONFIG.features.stanceMoves")
+            if patch:page.keyboard.down("KeyQ")
             page.keyboard.down("KeyS")
             page.keyboard.press("KeyJ")
             page.keyboard.up("KeyS")
+            if patch:page.keyboard.up("KeyQ")
             tick_until(page,lambda s:s["players"][0].get("action")=="pulseDirDown")
             page.keyboard.up("ShiftRight")
             print(json.dumps({"charge":True,"guardCancel":True,"hitInterrupt":True,"turnFacing":True,

@@ -10,10 +10,12 @@ ROSTER=("pulse","prism","shear","edge")
 CATEGORY={"neutral":"U","up":"↑U","down":"↓U"}
 MOVE={"pulseFront","mark","prismMarker","showcaseSlash","enhance"}
 
-def press(page, direction=None):
+def press(page, direction=None, legacy=False):
+    if legacy:page.keyboard.down("KeyQ")
     if direction:page.keyboard.down(direction)
     page.keyboard.press("KeyU")
     if direction:page.keyboard.up(direction)
+    if legacy:page.keyboard.up("KeyQ")
 
 def skill_casts(events):
     return [e for e in events if e.get("player")==0 and e["type"]=="action" and
@@ -72,12 +74,12 @@ def verify_skill_tiers(page):
     assert p["ce"]==35 and p["skillCast"]["enhanced"] and p["skillCast"]["cost"]==15,p
     game.open_match(page,"local","edge")
     page.evaluate("__game.test.place(0,{meter:0})")
-    press(page,"KeyS")
+    press(page,"KeyS",legacy=True)
     page.clock.run_for(55)
     assert game.state(page)["players"][0]["action"]=="edgeSkillDown"
     game.open_match(page,"local","prism")
     page.evaluate("__game.test.place(0,{meter:60})")
-    press(page,"KeyW")
+    press(page,"KeyW",legacy=True)
     page.clock.run_for(55)
     p=game.state(page)["players"][0]
     assert p["action"]=="prismSkillUp" and p["ce"]==40,p

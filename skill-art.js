@@ -116,6 +116,11 @@
       }
       for(let i=0;i<3;i++)lightning(c,-r*(2.4-i*.4),(i-1)*22,r*.62,(i-1)*8,
         Math.floor(t*26)+i*85,10,'#eee0ffb8',1.4);
+    }else if(q.type==='fireArrow'){
+      glow(c,x,y,r*2.6,'#ff852da6','#fff0b8');
+      c.translate(x,y);c.scale(f,1);c.rotate(Math.atan2(-q.vy,q.speed));
+      fill(c,[[-r*4,0],[-r,-r*.40],[r*.28,-r*.25],[r*.90,0],[r*.28,r*.25],[-r,r*.40]],'#fb6a30d9');
+      path(c,[[-r*2.45,0],[r*.92,0]],'#fff4b0',2.4);
     }else if(q.type==='blueOrb'||q.type==='violetOrb'){
       const blue=q.type==='blueOrb', color=blue?'#45d8ff':'#b179ff';
       glow(c,x,y,r*2.4,color+'a6','#f4e8ff');

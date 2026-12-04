@@ -17,11 +17,16 @@ def state(page):
     return page.evaluate("__game.snapshot()")
 
 def action(page, direction, key):
+    legacy=direction in ("KeyS","KeyW") and page.evaluate("!!Fight.CONFIG.features.stanceMoves")
+    if legacy:
+        page.keyboard.down("KeyQ")
     if direction:
         page.keyboard.down(direction)
     page.keyboard.press(key)
     if direction:
         page.keyboard.up(direction)
+    if legacy:
+        page.keyboard.up("KeyQ")
     page.clock.run_for(45)
     return state(page)["players"][0]["action"]
 

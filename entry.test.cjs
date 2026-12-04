@@ -237,7 +237,7 @@ test("single-player entry maps throw, Yuta enhancement, aerial slam and CE to li
   app.key("KeyS", true);
   app.key("KeyJ", true);
   app.tick(10, 2);
-  assert.equal(player.action?.id, "edgeSlam");
+  assert.equal(player.action?.id, "edgeAirJ");
   app.key("KeyS", false);
   app.key("KeyJ", false);
   player.action = null;

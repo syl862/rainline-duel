@@ -98,7 +98,7 @@ with sync_playwright() as pw:
         assert snapshot(page)["moveTitle"]["kind"]=="domain",snapshot(page)
         page.clock.run_for(750)
         print(json.dumps({"player":a,"cpu":b,"score":finish(page),"terminalTitle":snapshot(page)["moveTitle"]}),flush=True)
-    for flag in ("introDialogue","moveTitles","adaptiveMusic","training","jumpV2","attackV2","skillV2","all"):
+    for flag in ("introDialogue","moveTitles","adaptiveMusic","training","jumpV2","attackV2","skillV2","stanceMoves","all"):
         if not page.evaluate("(flag)=>flag==='all'||flag in Fight.CONFIG.features",flag):
             continue
         page.goto(URL)
