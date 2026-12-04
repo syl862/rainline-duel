@@ -895,12 +895,13 @@
   let lastFrame;
   let finishAccumulator = 0;
 
-  const build = "lesson1";
+  const build = "jump2";
   let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
   function snapshot() {
     return { build, screen, phase: match?.phase, paused, lesson:lesson?.state(), intro:conversation&&{...conversation}, moveTitle:moveTitle&&{...moveTitle}, audio:{activeVoices:audioManager.activeVoices?.size??0, domain:audioManager.domain, tense:audioManager.tense, muted:audioManager.muted, music}, timeScale: paused || screen !== "fight" ? 1 : match?.timing.timeScale ?? 1, now: match?.now, time: match?.time, wins: match?.wins.slice(),
       roster: fighterIds.slice(), fps:Math.round(1/averageFrame), quality, distance: match && Math.abs(match.players[0].x-match.players[1].x),
       players: match?.players.map(p=>({id:p.id,x:p.x,y:p.y,hp:p.hp,maxHP:p.maxHP,ce:p.meter,
+        vy:p.vy, jump:p.jump&&{...p.jump}, landingRemaining:Math.max(0,(p.landingUntil??0)-match.now),
         facing:p.facing,state:p.reverse?"reverse":p.stun?"stun":p.pose,stun:p.stun,guard:!!p.guarding,guardMeter:p.guardMeter,guardBreakUntil:p.guardBreakUntil,guardEvadeUntil:p.guardEvadeUntil,perfectUntil:p.perfectUntil,
         action:p.action?.id,actionAge:p.action?.age,actionPhase:p.action?.phase,lockedFacing:p.action?.facing,skillCooldown:Math.max(0,p.abilityAt-match.now)})),
       ai: cpu && { ...(debug?{d:cpu.adaptation,tuning:cpu.tuning,perfectAttempts:cpu.perfectAttempts??0}:{}), personality:cpu.personality,decision:cpu.decision,reason:cpu.rejection,next:cpu.nextDecision },

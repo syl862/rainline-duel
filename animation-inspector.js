@@ -25,9 +25,15 @@
     const start=300;
     p.x=start; rival.x=facing>0?config.maxX:config.minX;
     p.facing=facing;
-    p.pose=moves[key]?(moves[key].dash?"dash":"attack"):key;
+    p.pose=moves[key]?(moves[key].dash||moves[key].airDash?"dash":"attack"):key;
     if(moves[key]) m.startAction(p,key,facing);
     if(key.endsWith("Air")||key.endsWith("Slam")||key==="dive")p.y=66;
+    if(moves[key]?.airDash||Fight.CONFIG.features.jumpV2&&key.endsWith("Slam")){
+      m.showcase=true;
+      m.beginJump(p,0,true);
+      p.y=67;p.vy=0;
+      m.startAction(p,key,facing,moves[key].airDash?"dash":"attack");
+    }
     const result=[];
     const count=Math.ceil(duration(key)*fps);
     for(let i=0;i<=count;i++){

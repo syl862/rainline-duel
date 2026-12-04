@@ -37,7 +37,8 @@ with sync_playwright() as pw:
         assert not errors
 
 
-    assert resumed["build"] == "lesson1"
+    script = page.locator('script[src^="app.js?v="]').get_attribute("src")
+    assert resumed["build"] == script.split("=", 1)[1]
     assert set(resumed["roster"]) == {"pulse","prism","shear","edge"}
     page.keyboard.press("F3")
     page.locator("#debug-panel").wait_for(state="hidden")

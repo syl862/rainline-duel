@@ -98,7 +98,7 @@ with sync_playwright() as pw:
         assert snapshot(page)["moveTitle"]["kind"]=="domain",snapshot(page)
         page.clock.run_for(750)
         print(json.dumps({"player":a,"cpu":b,"score":finish(page),"terminalTitle":snapshot(page)["moveTitle"]}),flush=True)
-    for flag in ("introDialogue","moveTitles","adaptiveMusic","training","all"):
+    for flag in ("introDialogue","moveTitles","adaptiveMusic","training","jumpV2","attackV2","skillV2","all"):
         if not page.evaluate("(flag)=>flag==='all'||flag in Fight.CONFIG.features",flag):
             continue
         page.goto(URL)
@@ -149,7 +149,7 @@ with sync_playwright() as pw:
         assert snapshot(page)["ai"]["d"]==0
         print(json.dumps({"adaptiveLosses":ds,"restart":0}),flush=True)
 
-    if snapshot(page)["build"] in ("guard1","lesson1"):
+    if page.evaluate("Fight.CONFIG.features.guardSystem===true"):
         start(page,"local","pulse","edge")
         page.keyboard.press("Enter")
         page.clock.run_for(950)
@@ -171,7 +171,7 @@ with sync_playwright() as pw:
         page.keyboard.up("KeyI")
         assert not errors,errors
         print(json.dumps({"perfectGuard":"pass","retreatMeter":85,"retreatX":retreat["players"][0]["x"]}),flush=True)
-    if snapshot(page)["build"] in ("guard1","lesson1"):
+    if page.evaluate("Fight.CONFIG.features.guardSystem===true"):
         for flag in ("dynamicDifficulty","guardSystem"):
             page.goto(URL)
             fixed_clock(page)

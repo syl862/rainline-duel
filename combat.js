@@ -45,7 +45,7 @@
     reverse: { minCE: 30, maxCE: 60, channel: 2, ratio: .6, stun: 2.5 },
     blackFlash: { window: .10, pulseWindow: .16, pre: .03, gap: .18, timeout: 3, chain: 5,
       regular: [1.5,.2,2.3], pulse: [1.6,.25,2.6] },
-    features: { guardSystem:true, dynamicDifficulty:true, introDialogue:true, moveTitles:true, adaptiveMusic:true, directionalSkills: true, rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
+    features: { jumpV2:true, guardSystem:true, dynamicDifficulty:true, introDialogue:true, moveTitles:true, adaptiveMusic:true, directionalSkills: true, rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
       skills: true, domain: true, train: true, water: true, lights: true, props: true, audio: true, entrances: true, ai: true, campaign: true, touch: true },
     skill: { cost: 15, cooldown: 1.2, limit: 2, lifetime: 7, markDelay: 1.8, radius: 61, offset: 145, bind: 1, damage: 18, wound: 3, bonus: 12, comboSpeed: .06, comboCap: 5, comboTimeout: 2.5 },
     domain: { intro: .6, duration: 5, pulse: 6, shear: 4, freeze: 2.5, shadowSpeed: .6, shadowInterval: 1, shadowDamage: 8, slashInterval: .4, slashDamage: 2, pull: 68 },
@@ -53,6 +53,10 @@
     ai: { reactionMin: .12, reactionMax: .20, history: 10, jumpRatio: .4, flash: .40, healDistance: 280 },
     campaign: { cars: 5, heal: .30, boss: 1.5, attack: 1.15, gain: 1.30, flash: 1.40, hp: .15, domain: 80 },
     input: { buffer: .10, pulseLinkBuffer: .125, coyote: .08, tapMax: .25 },
+    jump: { gravity:2000, tap:.10, short:.38, full:.52, forward:1.25, back:.9, steer:.4,
+      landing:.05, diveMiss:.12, dash:.18, dashWidths:1, antiAirGrace:.08,
+      diveSpeed:390, airReachBelow:78, airReachAbove:22, airReachScale:1.18, airStartupLimit:.065, airLink:.20, groundReach:54,
+      aiDelay:{easy:.26,normal:.18,hard:.14}, aiChance:{easy:.20,normal:.35,hard:.55} },
     hitstop: { light: 3/60, heavy: 6/60, blackFlash: 9/60, heavyDamage: 14, shake: 8, flashLife: .23 },
     guard: { max:100, normal:8, direction:18, skill:22, projectile:12, regen:15, regenDelay:1, breakStun:1.2, breakDamage:1.2,
       recover:40, protection:1.5, perfectWindow:.12, debounce:.35, punish:.6, reward:10, slow:.15, scale:.45,
@@ -282,6 +286,7 @@
       { antiAir: true, maxY: 156, launch: 390, stun: .47, push: 29 });
     moves[id + "Slam"] = move(slam, .08, .30, .27, 11, id === "edge" ? 108 : 86,
       { slam: true, level: "overhead", down: .49, stun: .49, push: 11, maxY: 94 });
+    moves[id + "AirDash"] = move("空中闪步", 0, CONFIG.jump.dash, 0, 0, 0, { airDash:true });
   }
 
   for (const [id, attack] of Object.entries(moves)) {
@@ -724,6 +729,8 @@
       reset(this.timing, "perfect", CONFIG.guard.slow, 0);
       if (this.cutIn) reset(this.cutIn, "duration", Math.max(...Object.values(superCutIns),CONFIG.domain.intro)+limits.domainGrace, CONFIG.domain.intro);
       for (const p of this.players) {
+        if(p.jump && (!Number.isFinite(p.jump.speed)||this.now-p.jump.at>CONFIG.jump.full*3))p.jump=null;
+        reset(p,"landingUntil",this.now+CONFIG.jump.diveMiss,0);
         if (p.reverse) reset(p.reverse,"until",this.now+limits.reverse,this.now);
         if (p.domain) reset(p.domain,"until",this.now+(CONFIG.domain[p.id]??CONFIG.domain.duration)+limits.domainGrace,this.now);
         reset(p,"knockdown",2,0);
@@ -737,7 +744,23 @@
 
     faceOpponent(p, opponent) {
       if (p.action) p.facing = p.action.facing;
+      else if (p.y&&p.jump) p.facing = p.jump.facing;
       else if (!this.incapacitated(p) && !p.blockstun) p.facing = towards(p.x, opponent.x) || p.facing;
+    }
+
+    beginJump(p, horizontalInput, held) {
+      p.spentCoyote=true;
+      p.jumpAt=this.now;
+      p.y=.1;
+      p.vy=550;
+      if(!this.enabled("jumpV2"))return;
+      const j=CONFIG.jump, forward=horizontalInput*p.facing>0;
+      const speed=horizontalInput*fighters[p.id].speed*(forward?j.forward:j.back);
+      p.vy=j.gravity*(j.full+config.step)/2;
+      p.jump={at:this.now,facing:p.facing,speed,wantsShort:!held,cut:false,dashed:false};
+      p.walking=false;
+      p.landingUntil=0;
+      this.emit("jump",p);
     }
 
     control(p, opponent, input, flashing) {
@@ -754,6 +777,7 @@
         if (h.has("guard")) p.wake.set("guard", { down: h.has("down") });
       }
       if (this.incapacitated(p)) return;
+      if(p.jump&&!h.has("up")&&this.now-p.jump.at<=CONFIG.jump.tap+config.step+epsilon)p.jump.wantsShort=true;
       if (p.wakeReady) {
         p.wakeReady = false;
         p.wakeProtection = p.comboFall ? config.comboWakeGrace : config.wakeGrace;
@@ -804,6 +828,19 @@
       const forward = attack && direction(attack) > 0;
       const cancel = (ids) => confirmed && ids.includes(chain);
       const consume = (...keys) => keys.forEach((key) => b.delete(key));
+      if(!air&&p.landingUntil>this.now){
+        if(p.hardLanding||!attack)return;
+        p.landingUntil=0;
+      }
+      if(p.jump) {
+        p.jump.steer=free?horizontalInput:0;
+        if(air&&free&&dash&&!p.jump.dashed){
+          consume("dash");
+          p.jump.dashed=true;
+          this.startAction(p,p.id+"AirDash",dash.dir||p.facing,"dash");
+          return;
+        }
+      }
 
       if (!this.enabled("skills") && p.id === "edge" && !air && attack && dash && Math.abs(attack.time - dash.time) <= config.chord + epsilon) {
         const dir = direction(attack) || direction(dash) || horizontalInput * p.facing;
@@ -834,7 +871,7 @@
             const id=p.id+skillVariants[requested];
             if ((free||confirmed) && this.directionalSkillReady(p,id)) {
               consume("skill");
-              if(onJump&&!air){consume("up");p.y=.1;p.vy=550;p.jumpAt=this.now;p.spentCoyote=true;}
+              if(onJump&&!air){consume("up");this.beginJump(p,horizontalInput,h.has("up"));}
               p.meter-=CONFIG.directionalSkills.cost;
               p.skillTimes??={};p.skillTimes[id]=this.now+moves[id].variantCooldown;
               p.skillLock=this.now+CONFIG.directionalSkills.lock;
@@ -904,10 +941,7 @@
       if (b.has("up") && (!air || this.enabled("input") && p.lastGroundAt != null && this.now-p.lastGroundAt <= CONFIG.input.coyote && p.vy <= 0 && !p.spentCoyote) && (free || cancel(["edge3", "pulse3"]))) {
         consume("up");
         p.action = null;
-        p.spentCoyote = true;
-        p.jumpAt = this.now;
-        p.vy = 550;
-        p.y = 0.1;
+        this.beginJump(p,horizontalInput,h.has("up"));
         const jumpAttack = attack && attack.time >= this.now - config.inputBuffer;
         if (!jumpAttack) return;
       }
@@ -971,7 +1005,7 @@
         }
       }
 
-      if (p.action) return;
+      if (p.action||p.jump) return;
       p.guarding = !p.y && (h.has("guard") || p.wakeGuardUntil > this.now);
       if (p.guarding && !h.has("guard") && p.wakeGuardCrouching) p.crouching = true;
       if (!p.guarding && !p.crouching) {
@@ -1013,6 +1047,14 @@
         phase: "startup", facing, sharpened, fromY: p.y,
       };
       p.action = action;
+      if(m.airDash)this.effect("blink",p,p.x,p.y+48,CONFIG.jump.dash,{x2:p.x+facing*CONFIG.moves.bodyWidths[p.id],y2:p.y+48});
+      if (p.jump&&id.endsWith("Air")) {
+        action.minHeight=-CONFIG.jump.airReachBelow;
+        action.maxHeight=CONFIG.jump.airReachAbove;
+        action.range*=CONFIG.jump.airReachScale;
+        action.startup=Math.min(action.startup,CONFIG.jump.airStartupLimit);
+      }
+      if(p.jump&&m.slam)action.jumpDive=true;
       p.prismLink = null;
       p.shearConfirm = null;
       if (id === "shrineFinish") {
@@ -1094,16 +1136,44 @@
 
     advance(p, dt = config.step) {
       if (p.clutched) return;
+      const j=CONFIG.jump, jump=p.jump, a=p.action;
+      if(jump&&p.y){
+        if(jump.wantsShort&&!jump.cut&&p.vy>0&&!a?.airDash){
+          const left=Math.max(config.step,j.short-(this.now-jump.at));
+          p.vy=Math.min(p.vy,(j.gravity*left/2-p.y/left)+j.gravity*dt/2);
+          jump.cut=true;
+        }
+        const correcting=(jump.steer??0)*fighters[p.id].speed*j.steer*dt;
+        jump.speed=clamp(jump.speed+correcting,-fighters[p.id].speed*j.forward,fighters[p.id].speed*j.forward);
+        if(a?.airDash){
+          const ease=t=>1-(1-clamp(t/j.dash,0,1))**2;
+          const distance=CONFIG.moves.bodyWidths[p.id]*j.dashWidths;
+          p.x=clamp(p.x+a.facing*distance*(ease(a.age+dt)-ease(a.age)),config.minX,config.maxX);
+        } else if(a?.jumpDive && a.phase==="active"){
+          p.vy=-j.diveSpeed;
+          p.x=clamp(p.x+a.facing*j.diveSpeed*dt,config.minX,config.maxX);
+        } else {
+          p.x=clamp(p.x+jump.speed*dt,config.minX,config.maxX);
+        }
+      }
       if (!p.y) {
         p.lastGroundAt = this.now;
         p.spentCoyote = false;
         p.vy = Math.max(0, p.vy);
       }
       if (p.y || p.vy > 0) {
-        p.vy -= config.gravity * dt;
+        p.vy -= (jump?j.gravity:config.gravity) * dt;
         p.y = Math.max(0, p.y + p.vy * dt);
         if (!p.y) {
           p.vy = 0;
+          if(jump){
+            p.jump=null;
+            p.hardLanding=!!(a?.jumpDive&&!a.connected);
+            p.landingUntil=this.now+(p.hardLanding?j.diveMiss:j.landing);
+            if(a?.airDash||a?.jumpDive||a?.id.endsWith("Air"))p.action=null;
+            if(a?.connected&&a.id.endsWith("Air"))p.linkUntil=Math.max(p.linkUntil,this.now+j.airLink);
+            this.emit("land",p,{diveMiss:p.hardLanding});
+          }
           if (p.upWhiffLanding) {
             p.stun=Math.max(p.stun,CONFIG.moves.lateLanding);
             p.upWhiffLanding=false;
@@ -1132,8 +1202,7 @@
         p.x=clamp(p.retreatFrom+p.retreatDirection*CONFIG.moves.bodyWidths[p.id]*g.retreatWidths*(1-(1-elapsed)**2),config.minX,config.maxX);
         if(elapsed===1)p.retreatFrom=null;
       }
-      const a = p.action;
-      if (!a) return;
+      if (!a||p.action!==a) return;
       const lastAge = a.age;
       a.age += dt;
       const nowActive = a.age + epsilon >= a.startup;
@@ -1169,7 +1238,7 @@
         p.x = clamp(p.x + a.facing * a.distance, config.minX, config.maxX);
         this.effect("blink", p, from, p.y + 50, 0.23, { x2: p.x, y2: p.y + 50 });
       }
-      if (a.slam && a.phase === "active" && !a.landed) {
+      if (a.slam && !a.jumpDive && a.phase === "active" && !a.landed) {
         if (p.y) p.vy = Math.min(p.vy, -570);
         else {
           a.landed = a.age;
@@ -1236,6 +1305,10 @@
       const dx = (target.x - x) * facing;
       if (dx < -CONFIG.facingTolerance || dx > a.range + epsilon) return false;
       if (a.grab) return target.y <= 1;
+      if(this.enabled("jumpV2")&&(a.antiAir||a.skillDirection==="UP")&&target.jump&&
+        this.now-target.jump.at<CONFIG.jump.antiAirGrace-epsilon)return false;
+      if(target.jump&&!y&&(a.category==="J"||a.direction==="FORWARD")&&a.level==="mid"&&!a.launch&&
+        target.y>CONFIG.jump.groundReach)return false;
       if (a.minHeight!==undefined) return target.y-y>=a.minHeight && target.y-y<=a.maxHeight;
       if (a.slam) return y - target.y <= a.maxY && target.y - y <= 42;
       if (a.dive) return target.y <= y + 88 && y - target.y <= 85;
@@ -1514,6 +1587,7 @@
       if (validTech) {
         target.buffer.delete("grab");
         target.action = null;
+        target.jump = null;
         source.blockstun = target.blockstun = .19;
         source.vx = -facing * 340;
         target.vx = facing * 340;
@@ -1936,7 +2010,7 @@
       else if (p.knockdown) p.pose = "down";
       else if (p.rise) p.pose = "rise";
       else if (p.stun || p.status.exhausted) p.pose = "hit";
-      else if (p.action) p.pose = p.action.dash ? "dash" : "attack";
+      else if (p.action) p.pose = p.action.dash || p.action.airDash ? "dash" : "attack";
       else if (p.guarding || p.blockstun) p.pose = "guard";
       else if (p.y) p.pose = "jump";
       else if (input.held.has("down")) p.pose = "crouch";

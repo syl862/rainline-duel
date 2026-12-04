@@ -54,7 +54,15 @@
         this.directionMoves=0;
       }
       const now=match.now, gap=Math.abs(me.x-foe.x), forward=me.x<foe.x?"right":"left";
-      if (!foe.y) this.airOpportunity=false;
+      if (!foe.y) {
+        this.airOpportunity=false;
+        this.airRead=null;
+      }
+      const jumping=match.enabled("jumpV2");
+      if(jumping&&foe.jump&&this.airRead?.jump!==foe.jump) {
+        const j=Fight.CONFIG.jump;
+        this.airRead={jump:foe.jump,readyAt:now+j.aiDelay[this.difficulty],attempt:this.random()<j.aiChance[this.difficulty]};
+      }
       const category=me.action?.category;
       if(me.action && me.action!==this.lastRatedAction && category){
         this.lastRatedAction=me.action;
@@ -68,17 +76,28 @@
       }
       if(me.action?.direction||me.action?.skillDirection) this.lastDirectionAction=me.action;
       if(me.action||match.incapacitated(me)||me.blockstun||me.y||intent.held.has("guard")||
-        intent.held.has("ce")||intent.pressed.has("ce")||intent.pressed.has("super")||this.decision==="vary attack"||now<this.nextDirectionAt) return intent;
-      this.nextDirectionAt=now+.10;
+        intent.held.has("ce")||intent.pressed.has("ce")||intent.pressed.has("super")||this.decision==="vary attack") return intent;
       const r=Fight.CONFIG.moves;
       const eligible=dir=>now>=(this.directionWhiffs[me.id+Fight.attackVariants[dir]]??0);
       let choice;
       const budget=this.directionMoves+1<=Math.max(1,(this.totalMoves+1)*this.chance(r.aiShare[this.difficulty]+this.tuning.direction)+.5);
-      if(foe.y>=18&&foe.y<=145&&gap<=Fight.moves[me.id+"DirUp"].range&&!this.airOpportunity&&eligible("UP")) {
+      const antiAir=Fight.moves[me.id+"DirUp"];
+      const lead=antiAir.startup;
+      const nextHeight=foe.y+foe.vy*lead-Fight.CONFIG.jump.gravity*lead*lead/2;
+      const nextGap=Math.abs(foe.x+(foe.jump?.speed??foe.vx)*lead-me.x);
+      const airTarget=jumping?this.airRead?.attempt&&now>=this.airRead.readyAt&&nextHeight>0&&nextHeight<=145&&nextGap<=antiAir.range:
+        foe.y>=18&&foe.y<=145&&gap<=antiAir.range;
+      if(jumping&&this.airRead?.attempt&&!this.airOpportunity&&nextGap<=antiAir.range&&now<this.airRead.readyAt){
+        this.decision="read jump";
+        return {pressed:new Set(),held:new Set(gap>antiAir.range?[forward]:[])};
+      }
+      if(!airTarget&&now<this.nextDirectionAt)return intent;
+      this.nextDirectionAt=now+.10;
+      if(airTarget&&!this.airOpportunity&&eligible("UP")) {
         choice="UP";this.airOpportunity=true;
       } else if(budget) {
         const sweep=Fight.moves[me.id+"DirDown"], lunge=Fight.moves[me.id+"DirForward"];
-        if((foe.guarding||!foe.walking)&&gap<=sweep.range&&eligible("DOWN")) choice="DOWN";
+        if((!jumping||!foe.y)&&(foe.guarding||!foe.walking)&&gap<=sweep.range&&eligible("DOWN")) choice="DOWN";
         else if(gap>ranges[me.id]*.75&&gap<=lunge.range+lunge.stepDistance&&eligible("FORWARD")) choice="FORWARD";
       }
       if(!choice) return intent;
@@ -337,7 +356,7 @@
           this.direction=null;
           pressed.add('super');
           pressed.add('skill');
-        } else if(!me.action&&!me.y&&opponent.y>18&&opponent.y<145&&gap<range+5&&rate<(this.normal?.63:.32)) {
+        } else if(!match.enabled("jumpV2")&&!me.action&&!me.y&&opponent.y>18&&opponent.y<145&&gap<range+5&&rate<(this.normal?.63:.32)) {
           this.direction=backward;
           pressed.add('skill');
         } else if(!me.action&&!me.y&&gap<=60&&opponent.guarding&&rate<(this.normal?.58:.28)) {
