@@ -45,7 +45,7 @@
     reverse: { minCE: 30, maxCE: 60, channel: 2, ratio: .6, stun: 2.5 },
     blackFlash: { window: .10, pulseWindow: .16, pre: .03, gap: .18, timeout: 3, chain: 5,
       regular: [1.5,.2,2.3], pulse: [1.6,.25,2.6] },
-    features: { jumpV2:true, guardSystem:true, dynamicDifficulty:true, introDialogue:true, moveTitles:true, adaptiveMusic:true, directionalSkills: true, rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
+    features: { jumpV2:true, attackV2:true, guardSystem:true, dynamicDifficulty:true, introDialogue:true, moveTitles:true, adaptiveMusic:true, directionalSkills: true, rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
       skills: true, domain: true, train: true, water: true, lights: true, props: true, audio: true, entrances: true, ai: true, campaign: true, touch: true },
     skill: { cost: 15, cooldown: 1.2, limit: 2, lifetime: 7, markDelay: 1.8, radius: 61, offset: 145, bind: 1, damage: 18, wound: 3, bonus: 12, comboSpeed: .06, comboCap: 5, comboTimeout: 2.5 },
     domain: { intro: .6, duration: 5, pulse: 6, shear: 4, freeze: 2.5, shadowSpeed: .6, shadowInterval: 1, shadowDamage: 8, slashInterval: .4, slashDamage: 2, pull: 68 },
@@ -79,6 +79,19 @@
       shear: [["敢站到这里？","让我看看你的招。","来试试。"],["有点意思。","打中了啊。","继续。"],["就到这里。","分出胜负了。","退下吧。"]] } },
     watchdog: { hitstop: .3, finish: 1, reverse: 2.5, domainGrace: 1 },
     finish: { scale: .3, final: .6, round: .3 },
+  };
+  CONFIG.moves.module = {
+    cancel:.20, followThrough:.08, linkStun:.33, reach:1.2, assist:.25,
+    step:[.18,.23,.30], phases:{
+      pulse:[[.07,.085,.18],[.08,.09,.18],[.12,.10,.34]],
+      shear:[[.08,.09,.16],[.09,.09,.18],[.12,.10,.34]],
+      edge:[[.08,.10,.16],[.09,.10,.18],[.12,.10,.32]]
+    },
+    charge:{prepare:.12, max:.9, watchdog:1, stages:[.3,.6,.9], release:[.10,.08,.30], damage:[1.2,2], guard:1.5},
+    turn:{recent:.25, rotation:.08, startup:.14, active:.06, recovery:.20},
+    finisher:{pulse:{name:"转身回旋拳",range:119,launch:0,push:34},shear:{name:"回旋斩",range:151,down:0,launch:210,push:36},
+      edge:{name:"横斩收势",launch:0,push:28}},
+    cpuCharge:{easy:.14,normal:.25,hard:.40}, cpuHold:[.4,.7]
   };
 
   class TimeManager {
@@ -287,6 +300,11 @@
     moves[id + "Slam"] = move(slam, .08, .30, .27, 11, id === "edge" ? 108 : 86,
       { slam: true, level: "overhead", down: .49, stun: .49, push: 11, maxY: 94 });
     moves[id + "AirDash"] = move("空中闪步", 0, CONFIG.jump.dash, 0, 0, 0, { airDash:true });
+    if(id==="pulse"||id==="shear") {
+      const turn=CONFIG.moves.module.turn, basic=moves[id+"1"];
+      moves[id+"Turn"]=move(id==="pulse"?"转身反拳":"转身反斩",turn.startup,turn.active,turn.recovery,
+        basic.damage,basic.range,{turnStrike:true});
+    }
   }
 
   for (const [id, attack] of Object.entries(moves)) {
@@ -702,7 +720,9 @@
           key === "attack" || key === "skill" ? config.actionBuffer : config.inputBuffer;
         const awaitingPrismLink = key === "attack" && p.action?.stepDistance !== undefined &&
           (p.action.id === "prism1" || p.action.id === "prism2") && (p.action.phase !== "recovery" || p.prismLink?.until >= this.now);
-        if (!awaitingPrismLink && this.now - buffered.time > limit + epsilon) p.buffer.delete(key);
+        const retainingChain = key==="attack" && p.action?.moduleV2 && p.action.comboStage<3 &&
+          buffered.time>=p.action.startedAt;
+        if (!awaitingPrismLink && !retainingChain && this.now - buffered.time > limit + epsilon) p.buffer.delete(key);
       }
     }
     incapacitated(p) {
@@ -731,6 +751,10 @@
       for (const p of this.players) {
         if(p.jump && (!Number.isFinite(p.jump.speed)||this.now-p.jump.at>CONFIG.jump.full*3))p.jump=null;
         reset(p,"landingUntil",this.now+CONFIG.jump.diveMiss,0);
+        if(p.action?.charge&&this.now-p.action.startedAt>CONFIG.moves.module.charge.watchdog+epsilon){
+          console.warn("Recovered invalid charge",p.id);
+          p.action=null;
+        }
         if (p.reverse) reset(p.reverse,"until",this.now+limits.reverse,this.now);
         if (p.domain) reset(p.domain,"until",this.now+(CONFIG.domain[p.id]??CONFIG.domain.duration)+limits.domainGrace,this.now);
         reset(p,"knockdown",2,0);
@@ -745,7 +769,51 @@
     faceOpponent(p, opponent) {
       if (p.action) p.facing = p.action.facing;
       else if (p.y&&p.jump) p.facing = p.jump.facing;
-      else if (!this.incapacitated(p) && !p.blockstun) p.facing = towards(p.x, opponent.x) || p.facing;
+      else if (!this.incapacitated(p) && !p.blockstun) {
+        const next=towards(p.x,opponent.x)||p.facing;
+        if(next!==p.facing&&this.enabled("attackV2")&&!p.y)p.turnAt=this.now;
+        p.facing=next;
+      }
+    }
+
+    comboWindow(p) {
+      return this.enabled("attackV2")&&p.comboConfirm?.until>=this.now-epsilon?p.comboConfirm:null;
+    }
+
+    confirmCombo(p, action, result) {
+      if(!action?.comboStage||p.action!==action)return;
+      p.comboConfirm={id:action.id,stage:action.comboStage,result,
+        until:this.now+CONFIG.moves.module.cancel+CONFIG.hitstop.heavy};
+    }
+
+    updateCharge(p, held) {
+      const a=p.action, rule=CONFIG.moves.module.charge;
+      if(!a?.charge)return false;
+      if(held.has("guard")){
+        p.action=null;
+        p.buffer.delete("attack");
+        this.emit("charge-cancel",p);
+        return false;
+      }
+      const elapsed=this.now-a.startedAt;
+      const tier=rule.stages.filter(t=>elapsed>=t-epsilon).length;
+      if(tier>a.charge.tier){
+        a.charge.tier=tier;
+        this.emit("charge-tier",p,{tier});
+      }
+      if(elapsed<rule.prepare-epsilon||held.has("attack")&&elapsed<rule.max-epsilon)return true;
+      const boost=elapsed>=rule.stages[0]-epsilon;
+      a.charge=null;
+      if(boost){
+        const portion=clamp((elapsed-rule.stages[0])/(rule.max-rule.stages[0]),0,1);
+        [a.startup,a.active,a.recovery]=rule.release;
+        a.age=0;
+        a.damage*=rule.damage[0]+portion*(rule.damage[1]-rule.damage[0]);
+        a.guardScale=rule.guard;
+        a.push=Math.max(a.push,38);
+        this.emit("charge-release",p,{tier,elapsed});
+      }
+      return false;
     }
 
     beginJump(p, horizontalInput, held) {
@@ -813,6 +881,7 @@
         return;
       }
       if (flashing) return;
+      if (this.updateCharge(p,h)) return;
 
       const attack = b.get("attack");
       const dash = b.get("dash");
@@ -823,10 +892,12 @@
       const working = p.action;
       const chain = working?.connected ? working.id : p.linkUntil >= this.now ? p.linkId : "";
       const confirmed = chain && opponent.stun > epsilon;
+      const combo=this.comboWindow(p);
+      const canSkill=!!combo&&(combo.stage<3||combo.result==="hit");
       const free = !working;
       const direction = (buffered) => buffered.dir * p.facing;
       const forward = attack && direction(attack) > 0;
-      const cancel = (ids) => confirmed && ids.includes(chain);
+      const cancel = (ids) => !!(confirmed && ids.includes(chain)||combo?.stage<3&&ids.includes(combo.id));
       const consume = (...keys) => keys.forEach((key) => b.delete(key));
       if(!air&&p.landingUntil>this.now){
         if(p.hardLanding||!attack)return;
@@ -869,7 +940,7 @@
           const requested=onJump?"UP":!air&&skill.semantic==="DOWN"?"DOWN":null;
           if (requested) {
             const id=p.id+skillVariants[requested];
-            if ((free||confirmed) && this.directionalSkillReady(p,id)) {
+            if ((free||confirmed||canSkill) && this.directionalSkillReady(p,id)) {
               consume("skill");
               if(onJump&&!air){consume("up");this.beginJump(p,horizontalInput,h.has("up"));}
               p.meter-=CONFIG.directionalSkills.cost;
@@ -881,7 +952,7 @@
             consume("skill");
           }
         }
-        if (b.has("skill") && (free || confirmed) && !air && this.now >= p.abilityAt &&
+        if (b.has("skill") && (free || confirmed || canSkill) && !air && this.now >= p.abilityAt &&
           (!this.enabled("directionalSkills") || this.now >= (p.skillLock??0)) && p.meter >= CONFIG.skill.cost) {
           consume("skill");
           p.meter -= CONFIG.skill.cost;
@@ -927,7 +998,7 @@
 
       const chordWaiting = (buffered) => p.id === "edge" && !air && buffered &&
         (buffered.dir || horizontalInput) && this.now - buffered.time < config.chord - epsilon;
-      if (dash && !air && (free || p.id === "prism" && cancel(["prismLift","prism1","prism2","prism3"])) && !chordWaiting(dash) &&
+      if (dash && !air && (free || canSkill || p.id === "prism" && cancel(["prismLift","prism1","prism2","prism3"])) && !chordWaiting(dash) &&
         this.now >= p.dashAt - epsilon) {
         consume("dash");
         this.startAction(p, p.id + "Dash", dash.dir || p.facing);
@@ -938,7 +1009,7 @@
         consume("attack");
         return;
       }
-      if (b.has("up") && (!air || this.enabled("input") && p.lastGroundAt != null && this.now-p.lastGroundAt <= CONFIG.input.coyote && p.vy <= 0 && !p.spentCoyote) && (free || cancel(["edge3", "pulse3"]))) {
+      if (b.has("up") && (!air || this.enabled("input") && p.lastGroundAt != null && this.now-p.lastGroundAt <= CONFIG.input.coyote && p.vy <= 0 && !p.spentCoyote) && (free || combo?.stage<3&&attack?.semantic==="UP" || cancel(["edge3", "pulse3"]))) {
         consume("up");
         p.action = null;
         this.beginJump(p,horizontalInput,h.has("up"));
@@ -948,7 +1019,7 @@
 
       if (attack && !chordWaiting(attack)) {
         let id;
-        if (this.enabled("directionalAttacks") && free) {
+        if (this.enabled("directionalAttacks") && (free||combo?.stage<3)) {
           const rising = attack.semantic === "UP" && p.vy > 0 && p.jumpAt != null &&
             this.now-p.jumpAt<=CONFIG.moves.risingInput+epsilon;
           if (rising) id=p.id+attackVariants.UP;
@@ -959,6 +1030,14 @@
           this.startAction(p,id,p.facing);
           return;
         }
+        if(free&&!air&&!attack.down&&this.enabled("attackV2")&&moves[p.id+"Turn"]&&
+          this.now-(p.turnAt??-Infinity)<=CONFIG.moves.module.turn.recent){
+          consume("attack");
+          this.startAction(p,p.id+"Turn",p.facing);
+          return;
+        }
+        if(!air&&!attack.down&&working?.moduleV2&&combo?.stage<3&&
+          working.age<working.startup+working.active+CONFIG.moves.module.followThrough-epsilon)return;
         if (p.y) {
           if (!p.action) id = p.id + (attack.down ? "Slam" : "Air");
         } else if (attack.down) {
@@ -969,7 +1048,8 @@
               if (cancel(["prismFront"])) id = "prism2";
               const current = working?.id;
               const linking = p.prismLink;
-              if ((free || working.phase === "recovery") && linking?.until >= this.now - epsilon) {
+              if ((free || working.phase === "recovery") && linking?.until >= this.now - epsilon &&
+                (!this.enabled("attackV2")||linking.connected)){
                 if (linking.id === "prism1") id = "prism2";
                 if (linking.id === "prism2") id = forward && linking.connected ? "prismLift" : "prism3";
               }
@@ -1001,6 +1081,10 @@
         if (id) {
           consume("attack");
           this.startAction(p, id, this.lastTrain && attack.dir ? attack.dir : p.facing);
+          if(p.action?.comboStage===3&&h.has("attack")){
+            p.action.charge={tier:0};
+            p.action.startup=Math.max(p.action.startup,CONFIG.moves.module.charge.prepare);
+          }
           return;
         }
       }
@@ -1046,6 +1130,30 @@
         range: m.range + (sharpened ? config.drawBonus.range : 0),
         phase: "startup", facing, sharpened, fromY: p.y,
       };
+      if(this.enabled("attackV2")) {
+        const basic=id.match(/^(pulse|prism|shear|edge)([123])$/);
+        const rule=CONFIG.moves.module, width=CONFIG.moves.bodyWidths[p.id];
+        if(basic){
+          const phase=+basic[2];
+          action.comboStage=phase;
+          if(p.id!=="prism"){
+            if(phase===3)Object.assign(action,rule.finisher[p.id]);
+            const [startup,active,recovery]=rule.phases[p.id][phase-1];
+            Object.assign(action,{startup:startup*speed,active,recovery:recovery*speed,
+              stepDistance:width*rule.step[phase-1],stride:0,plantStep:true,moduleV2:true});
+            if(phase<3)action.stun=Math.max(action.stun,rule.linkStun);
+          }
+        }
+        if(action.damage&&!action.grab&&!action.projectile&&!action.line&&!action.super&&!p.y&&
+          (action.comboStage||action.turnStrike||action.direction&&action.direction!=="UP")){
+          const other=this.players[1-p.index], gap=(other.x-p.x)*facing;
+          if(gap>=0&&gap<=width*rule.reach&&!(p.id==="prism"&&action.comboStage)){
+            action.stepDistance=(action.stepDistance??0)+Math.min(width*rule.assist,Math.max(0,gap-config.bodyGap));
+          }
+        }
+        p.turnAt=null;
+        p.comboConfirm=null;
+      }
       p.action = action;
       if(m.airDash)this.effect("blink",p,p.x,p.y+48,CONFIG.jump.dash,{x2:p.x+facing*CONFIG.moves.bodyWidths[p.id],y2:p.y+48});
       if (p.jump&&id.endsWith("Air")) {
@@ -1063,7 +1171,7 @@
       if (!m.dash || p.comboRecovering) p.wakeProtection = 0;
       p.linkId = "";
       p.linkUntil = 0;
-      this.emit(m.super ? "super" : "action", p, { move: id, name: m.name, category:action.category });
+      this.emit(m.super ? "super" : "action", p, { move: id, name: action.name, category:action.category });
       if (action.line) this.queueLine(p, action, this.players[1 - p.index]);
       if (action.glow) this.effect("combo", p, p.x, p.y + 76, 0.32);
       if (superCutIns[id]) {
@@ -1203,6 +1311,10 @@
         if(elapsed===1)p.retreatFrom=null;
       }
       if (!a||p.action!==a) return;
+      if(a.charge){
+        a.age=Math.min(a.age+dt,a.startup-dt);
+        return;
+      }
       const lastAge = a.age;
       a.age += dt;
       const nowActive = a.age + epsilon >= a.startup;
@@ -1210,7 +1322,7 @@
       a.newlyActive = nowActive && lastAge < a.startup - epsilon;
       if (a.id === "prism1" || a.id === "prism2") {
         if (a.phase === "recovery" && lastAge < a.startup+a.active-epsilon) {
-          p.prismLink = { id: a.id, connected: a.connected, until: this.now + CONFIG.characters.gojo.basic.linkWindow };
+          p.prismLink = { id: a.id, connected: a.connected||p.comboConfirm?.id===a.id, until: this.now + CONFIG.characters.gojo.basic.linkWindow };
         }
       }
       if (a.direction==="UP" && a.phase==="recovery" && lastAge<a.startup+a.active-epsilon && !a.touched) {
@@ -1223,8 +1335,8 @@
         const stride = a.stepDistance ? a.stepDistance * (progress(a.age)-progress(lastAge)) :
           a.stride * Math.max(0, Math.min(dt, a.startup - lastAge));
         const gap = (other.x - p.x) * a.facing;
-        const clearance = Math.abs(other.y - p.y) <= 63
-          ? Math.max(0, gap - config.bodyGap - 12)
+        const clearance = Math.abs(other.y - p.y) <= 63 && !(a.moduleV2&&gap<0)
+          ? Math.max(0, gap - config.bodyGap - (a.moduleV2?0:12))
           : stride;
         const previous = p.x;
         p.x = clamp(p.x + a.facing * Math.min(stride, clearance), config.minX, config.maxX);
@@ -1648,7 +1760,7 @@
         return;
       }
       const cost=m.projectile?g.projectile:m.skillDirection||m.category==="U"?g.skill:m.direction?g.direction:g.normal;
-      target.guardMeter=Math.max(target.guardProtectedUntil>this.now?1:0,target.guardMeter-cost);
+      target.guardMeter=Math.max(target.guardProtectedUntil>this.now?1:0,target.guardMeter-cost*(m.guardScale??1));
       if(target.guardMeter===0){
         target.guardBreakUntil=this.now+g.breakStun;
         target.stun=Math.max(target.stun,g.breakStun);
@@ -1665,6 +1777,7 @@
       const x = target.x, y = target.y + 50;
       if (result === "block") {
         if(this.enabled("guardSystem"))this.applyGuard(impact);
+        if(!impact.perfect)this.confirmCombo(source,action,"block");
         const basic = action?.inputKey === "attack" && m.id.startsWith(source.id) &&
           /(?:1|2|3|Front|Low|Air|Late|DirForward|DirDown|DirUp)$/.test(m.id);
         if (!basic) target.guardRead = null;
@@ -1676,6 +1789,7 @@
             target.readSuccessUntil = this.now + .55;
             target.blockstun = 0;
             source.action = null;
+            source.comboConfirm = null;
             source.stun = Math.max(source.stun, CONFIG.guardRead.stagger);
             source.prismLink = null;
             source.linkUntil = 0;
@@ -1723,6 +1837,7 @@
         this.damage(source,target,{super:true,domain:true},m.damage * CONFIG.yuta.followDamage);
         this.effect("hit",source,x,y,CONFIG.hitstop.flashLife,{facing});
       }
+      this.confirmCombo(source,action,"hit");
       target.combo++;
       this.trackPressure(target);
       if (this.endLongCombo(source, target, facing)) {
@@ -1735,6 +1850,8 @@
         target.stun = Math.max(target.stun, m.stun);
         target.blockstun = 0;
         target.action = null;
+        if(m.launch||m.down||m.airDown||m.slam)target.jump=null;
+        target.comboConfirm = null;
         target.shearConfirm = null;
         target.prismLink = null;
         target.linkId = "";

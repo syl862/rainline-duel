@@ -352,6 +352,13 @@
       if(p.status?.summon) summon(c,p.status.summon,fightTime);
       const y=FLOOR-elevation, action=p.action;
       SkillArt.aura(c,p,y,fightTime);
+      if(action?.charge){
+        const color=Fight.fighters[p.id].color,tier=action.charge.tier;
+        c.save();c.globalAlpha=.35+tier*.13;
+        disc(c,x,FLOOR+3,24+tier*7,4,color);
+        disc(c,x+action.facing*22,y-62,8+tier*4,8+tier*4,color);
+        c.restore();
+      }
       if(action?.id!=='pull' && action?.phase==='startup' && action.range>45) {
         const toward=action.facing||p.facing, x2=limit(p.x+toward*action.range,35,W-35);
         line(c,i===0?'#78e6ef75':'#fcb47c75',1.5,[p.x,y-6],[x2,y-6],[x2,y-13]);

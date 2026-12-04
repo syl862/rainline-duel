@@ -20,13 +20,14 @@
   const duration = key => moves[key] ? moves[key].startup+moves[key].active+moves[key].recovery : .5;
 
   function frames(id,key,facing=1) {
-    const m=new Fight.Match([id,"pulse"]);
+    const m=new Fight.Match([id,"pulse"],{showcase:true});
     const p=m.players[0], rival=m.players[1];
     const start=300;
     p.x=start; rival.x=facing>0?config.maxX:config.minX;
     p.facing=facing;
     p.pose=moves[key]?(moves[key].dash||moves[key].airDash?"dash":"attack"):key;
-    if(moves[key]) m.startAction(p,key,facing);
+    const definition=moves[key];
+    if(definition) m.startAction(p,key,facing);
     if(key.endsWith("Air")||key.endsWith("Slam")||key==="dive")p.y=66;
     if(moves[key]?.airDash||Fight.CONFIG.features.jumpV2&&key.endsWith("Slam")){
       m.showcase=true;
@@ -35,7 +36,7 @@
       m.startAction(p,key,facing,moves[key].airDash?"dash":"attack");
     }
     const result=[];
-    const count=Math.ceil(duration(key)*fps);
+    const count=Math.ceil((p.action?p.action.startup+p.action.active+p.action.recovery:duration(key))*fps);
     for(let i=0;i<=count;i++){
       const x=p.x-start, time=i/fps;
       c.clearRect(0,0,width,height);
@@ -93,7 +94,7 @@
 
   function metrics(id,key){
     const idle=frames(id,"idle")[0].rect;
-    const samples=frames(id,key), a=moves[key];
+    const samples=frames(id,key), a=samples[0].action;
     const valid=samples.filter(f=>f.rect);
     const poseVariation=f=>f.rect.width/f.rect.height/(idle.width/idle.height);
     const heightRatio=valid.map(f=>f.rect.height/idle.height);
@@ -101,12 +102,12 @@
     const minMax=list=>[Math.min(...list),Math.max(...list)].map(v=>+v.toFixed(3));
     const floorDrift=valid.map(f=>Math.abs(f.rect.bottom-samples[0].rect.bottom)/idle.height);
     const jumps=samples.slice(1).map((f,i)=>Math.abs(f.x-samples[i].x)/idle.height);
-    return {role:id,action:key,frames:samples.length,seconds:+duration(key).toFixed(3),
+    return {role:id,action:key,frames:samples.length,seconds:+(a?a.startup+a.active+a.recovery:duration(key)).toFixed(3),
       idleHeight:idle.height,heightRatio:minMax(heightRatio),aspectRatio:minMax(aspect),
       visibleSoleDrift:+Math.max(...floorDrift).toFixed(3),
       jumpRatio:+Math.max(...jumps).toFixed(3),displacement:+samples.at(-1).x.toFixed(2),
       aspectFlagFrames: samples.flatMap((f,i)=>f.rect&&Math.abs(poseVariation(f)-1)>.15?[i+1]:[]).join(" "),
-      startup:a?.startup??null,active:a?.active??null,recovery:a?.recovery??null,
+      startup:a?.startup??null,active:a?.active??null,recovery:a?.recovery??null,damage:a?.damage??0,
       exempt:exempt.has(key)||Boolean(a?.slam||a?.dive||a?.dash||key.endsWith("Air")||a?.level==="low")};
   }
 

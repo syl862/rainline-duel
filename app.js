@@ -867,6 +867,8 @@
 
   function playCombatSound(events) {
     if (!sound || !events.length) return;
+    const charge=events.find(event=>event.type==="charge-tier");
+    if(charge)playTone([0,184,246,328][charge.tier],.12,.037,"triangle");
     const cue = Fight.CONFIG.features.audio && events.find(event => ["train-warning","train-pass","reverse-start","reverse-heal","reverse-break","gamble","ce-full"].includes(event.type));
     if (cue) playTone(({ "train-warning": 520, "train-pass": 49, "reverse-start": 235, "reverse-heal": 660, "reverse-break": 92, gamble: 310, "ce-full": 780 })[cue.type], .25, .055, "triangle");
     if (events.some(event => event.type === "perfect-guard")) playTone(720,.16,.06,"triangle");
@@ -895,13 +897,16 @@
   let lastFrame;
   let finishAccumulator = 0;
 
-  const build = "jump2";
+  const build = "attack2";
   let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
   function snapshot() {
     return { build, screen, phase: match?.phase, paused, lesson:lesson?.state(), intro:conversation&&{...conversation}, moveTitle:moveTitle&&{...moveTitle}, audio:{activeVoices:audioManager.activeVoices?.size??0, domain:audioManager.domain, tense:audioManager.tense, muted:audioManager.muted, music}, timeScale: paused || screen !== "fight" ? 1 : match?.timing.timeScale ?? 1, now: match?.now, time: match?.time, wins: match?.wins.slice(),
       roster: fighterIds.slice(), fps:Math.round(1/averageFrame), quality, distance: match && Math.abs(match.players[0].x-match.players[1].x),
       players: match?.players.map(p=>({id:p.id,x:p.x,y:p.y,hp:p.hp,maxHP:p.maxHP,ce:p.meter,
         vy:p.vy, jump:p.jump&&{...p.jump}, landingRemaining:Math.max(0,(p.landingUntil??0)-match.now),
+        charge:p.action?.charge?match.now-p.action.startedAt:0, chargeTier:p.action?.charge?.tier??0,
+        turnRemaining:Math.max(0,(p.turnAt??-1)+Fight.CONFIG.moves.module.turn.recent-match.now),
+        cancel:p.comboConfirm&&{...p.comboConfirm},
         facing:p.facing,state:p.reverse?"reverse":p.stun?"stun":p.pose,stun:p.stun,guard:!!p.guarding,guardMeter:p.guardMeter,guardBreakUntil:p.guardBreakUntil,guardEvadeUntil:p.guardEvadeUntil,perfectUntil:p.perfectUntil,
         action:p.action?.id,actionAge:p.action?.age,actionPhase:p.action?.phase,lockedFacing:p.action?.facing,skillCooldown:Math.max(0,p.abilityAt-match.now)})),
       ai: cpu && { ...(debug?{d:cpu.adaptation,tuning:cpu.tuning,perfectAttempts:cpu.perfectAttempts??0}:{}), personality:cpu.personality,decision:cpu.decision,reason:cpu.rejection,next:cpu.nextDecision },

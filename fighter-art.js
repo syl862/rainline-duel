@@ -140,6 +140,14 @@
       [[16,-40],[31,-65],[21,-59],[50,-56],[44,0],[-23,0]],
     ]
   };
+  const swipes={
+      pulse:[[[-4,-43],[-13,-68],[3,-57],[-23,-66],[20,0],[-24,0]],
+        [[5,-43],[15,-68],[7,-63],[57,-63],[33,0],[-19,0]],[[8,-43],[24,-67],[3,-58],[41,-58],[32,0],[-19,0]]],
+      shear:[[[-7,-45],[-13,-76],[-6,-52],[-19,-55],[24,0],[-23,0]],
+        [[12,-45],[23,-76],[65,-69],[4,-52],[35,0],[-24,0]],[[10,-45],[20,-75],[48,-52],[0,-51],[35,0],[-24,0]]],
+      edge:[[[-6,-46],[-4,-74],[-15,-59],[-12,-52],[21,0],[-23,0]],
+        [[7,-46],[19,-77],[58,-62],[-4,-51],[35,0],[-24,0]],[[7,-46],[17,-76],[43,-65],[-6,-52],[33,0],[-24,0]]]
+    };
   const TAU=Math.PI*2;
   const walks={
     prism:{cycle:103,lift:8,bob:1.9,lean:3,arm:7,leg:58},
@@ -198,13 +206,16 @@
     if(pose==='rise')return [[-9,-19],[-15,-40],[14,-4],[-26,-15],[23,0],[-22,0]];
     const a=f.action;
     if(!a)return p;
-    if(a.dash)return blend(p,[[-7,-38],[a.facing===f.facing?30:-24,-59],[34,-44],[-29,-43],[35,0],[-38,0]],
-      .85*Math.sin(Math.PI*ease(a.age/(a.startup+a.active+a.recovery))));
-    const frames=authored[a.id];
+    if(a.dash||a.airDash)return blend(p,[[-7,-38],[a.facing===f.facing?30:-24,-59],[34,-44],[-29,-43],[35,0],[-38,0]],
+      (a.airDash?.37:.85)*Math.sin(Math.PI*ease(a.age/(a.startup+a.active+a.recovery))));
+    const isTurn=a.turnStrike||a.moduleV2&&a.comboStage===3&&f.id!=="edge";
+    const frames=isTurn||a.moduleV2&&a.comboStage===3?swipes[f.id]:authored[a.id];
     if(frames){
       const [wind,impact,recoil]=frames, {age,startup,active,recovery}=a;
-      const timed=timedStrikes.has(a.id);
-      const coil=startup*(timed?.42:.64), contact=startup+(timed?0:active*.18), exit=startup+active*.83;
+      if(a.charge)return blend(s.entry??p,wind,ease(age/.1));
+      const timed=timedStrikes.has(a.id)||a.moduleV2||isTurn;
+      const coil=a.turnStrike?Math.min(startup*.75,Fight.CONFIG.moves.module.turn.rotation):startup*(timed?.42:.64);
+      const contact=startup+(timed?0:active*.18), exit=startup+active*.83;
       if(age<coil)return blend(timed&&s.entry?s.entry:p,wind,ease(age/coil));
       if(age<contact)return blend(wind,impact,ease((age-coil)/(contact-coil)));
       if(a.id==='wave'){
@@ -275,7 +286,7 @@
   }
   function bladeAngle(action,pose) {
     const rest=pose==='guard'?-.8:.60;
-    const route={
+    const route=action?.moduleV2&&action.id==="edge3"?[-.24,.05]:{
       edge1:[-1.85,-.25],edge2:[1.22,-.68],edge3:[.9,-1.25],
       edgeAntiAir:[1.42,-1.43],edgeSlam:[-1.95,1.21],edgeThrow:[.65,1.35],
       edgeFront:[.35,0],edgeLow:[.83,.29],edgeAir:[-1.7,1.08],

@@ -1,0 +1,1275 @@
+{
+  "newRules": [
+    {
+      "from": "J1",
+      "to": [
+        "J2",
+        "U",
+        "K",
+        "→J",
+        "↓J",
+        "↑J"
+      ],
+      "window": 0.2,
+      "confirm": [
+        "hit",
+        "block"
+      ]
+    },
+    {
+      "from": "J2",
+      "to": [
+        "J3",
+        "U",
+        "K",
+        "→J",
+        "↓J",
+        "↑J"
+      ],
+      "window": 0.2,
+      "confirm": [
+        "hit",
+        "block"
+      ]
+    },
+    {
+      "from": "J3",
+      "to": [
+        "U",
+        "K"
+      ],
+      "window": 0.2,
+      "confirm": [
+        "hit"
+      ]
+    }
+  ],
+  "legacyBranches": [
+    {
+      "fighter": "pulse",
+      "moves": [
+        {
+          "id": "pulse1",
+          "name": "点拳",
+          "startup": 0.055,
+          "active": 0.077,
+          "recovery": 0.115
+        },
+        {
+          "id": "pulse2",
+          "name": "摆拳",
+          "startup": 0.064,
+          "active": 0.08,
+          "recovery": 0.125
+        },
+        {
+          "id": "pulse3",
+          "name": "升拳",
+          "startup": 0.082,
+          "active": 0.095,
+          "recovery": 0.17
+        },
+        {
+          "id": "pulseSkillUp",
+          "name": "上勾拳",
+          "startup": 0.1,
+          "active": 0.08,
+          "recovery": 0.23
+        },
+        {
+          "id": "pulseSkillDown",
+          "name": "低姿滑铲",
+          "startup": 0.13,
+          "active": 0.07,
+          "recovery": 0.24
+        },
+        {
+          "id": "pulseFront",
+          "name": "垫步冲拳",
+          "startup": 0.103,
+          "active": 0.095,
+          "recovery": 0.225
+        }
+      ],
+      "paths": [
+        {
+          "from": "pulse1",
+          "to": "pulse2",
+          "window": 0.27
+        },
+        {
+          "from": "pulse1",
+          "to": "pulseSkillUp",
+          "window": 0.27
+        },
+        {
+          "from": "pulse1",
+          "to": "pulseSkillDown",
+          "window": 0.27
+        },
+        {
+          "from": "pulse1",
+          "to": "U",
+          "window": 0.27
+        },
+        {
+          "from": "pulse2",
+          "to": "pulse3",
+          "window": 0.27
+        },
+        {
+          "from": "pulse2",
+          "to": "pulseSkillUp",
+          "window": 0.27
+        },
+        {
+          "from": "pulse2",
+          "to": "pulseSkillDown",
+          "window": 0.27
+        },
+        {
+          "from": "pulse2",
+          "to": "U",
+          "window": 0.27
+        },
+        {
+          "from": "pulse3",
+          "to": "jump",
+          "window": 0.49
+        },
+        {
+          "from": "pulse3",
+          "to": "pulseSkillUp",
+          "window": 0.49
+        },
+        {
+          "from": "pulse3",
+          "to": "pulseSkillDown",
+          "window": 0.49
+        },
+        {
+          "from": "pulse3",
+          "to": "U",
+          "window": 0.49
+        },
+        {
+          "from": "pulseFront",
+          "to": "pulse2",
+          "window": 0.27
+        }
+      ],
+      "buffer": 0.1,
+      "confirmedGroundSkill": "命中且对手仍处于硬直时，地面招式可取消到 U、↓U；↑U 还需处于起跳窗口。"
+    },
+    {
+      "fighter": "prism",
+      "moves": [
+        {
+          "id": "prism1",
+          "name": "前踏掌击",
+          "startup": 0.09,
+          "active": 0.06,
+          "recovery": 0.16
+        },
+        {
+          "id": "prism2",
+          "name": "回旋踢",
+          "startup": 0.08,
+          "active": 0.06,
+          "recovery": 0.18
+        },
+        {
+          "id": "prism3",
+          "name": "推击",
+          "startup": 0.11,
+          "active": 0.07,
+          "recovery": 0.25
+        },
+        {
+          "id": "prismDash",
+          "name": "瞬移",
+          "startup": 0.05,
+          "active": 0.055,
+          "recovery": 0.125
+        },
+        {
+          "id": "prismSkillUp",
+          "name": "前上咒力标记",
+          "startup": 0.13,
+          "active": 0.06,
+          "recovery": 0.24
+        },
+        {
+          "id": "prismSkillDown",
+          "name": "近身击退波",
+          "startup": 0.15,
+          "active": 0.09,
+          "recovery": 0.26
+        },
+        {
+          "id": "prismFront",
+          "name": "滑掌",
+          "startup": 0.112,
+          "active": 0.1,
+          "recovery": 0.21
+        },
+        {
+          "id": "prismLift",
+          "name": "赫·挑掌",
+          "startup": 0.108,
+          "active": 0.1,
+          "recovery": 0.26
+        }
+      ],
+      "paths": [
+        {
+          "from": "prism1",
+          "to": "prism2",
+          "window": 0.25
+        },
+        {
+          "from": "prism1",
+          "to": "prismDash",
+          "window": 0.27
+        },
+        {
+          "from": "prism1",
+          "to": "prismSkillUp",
+          "window": 0.27
+        },
+        {
+          "from": "prism1",
+          "to": "prismSkillDown",
+          "window": 0.27
+        },
+        {
+          "from": "prism1",
+          "to": "U",
+          "window": 0.27
+        },
+        {
+          "from": "prism2",
+          "to": "prism3",
+          "window": 0.25
+        },
+        {
+          "from": "prism2",
+          "to": "prismDash",
+          "window": 0.27
+        },
+        {
+          "from": "prism2",
+          "to": "prismSkillUp",
+          "window": 0.27
+        },
+        {
+          "from": "prism2",
+          "to": "prismSkillDown",
+          "window": 0.27
+        },
+        {
+          "from": "prism2",
+          "to": "U",
+          "window": 0.27
+        },
+        {
+          "from": "prism3",
+          "to": "prismDash",
+          "window": 0.24
+        },
+        {
+          "from": "prism3",
+          "to": "prismSkillUp",
+          "window": 0.24
+        },
+        {
+          "from": "prism3",
+          "to": "prismSkillDown",
+          "window": 0.24
+        },
+        {
+          "from": "prism3",
+          "to": "U",
+          "window": 0.24
+        },
+        {
+          "from": "prismFront",
+          "to": "prism2",
+          "window": 0.27
+        },
+        {
+          "from": "prism2",
+          "to": "prismLift",
+          "window": 0.25
+        },
+        {
+          "from": "prismLift",
+          "to": "prismDash",
+          "window": 0.59
+        }
+      ],
+      "buffer": 0.1,
+      "confirmedGroundSkill": "命中且对手仍处于硬直时，地面招式可取消到 U、↓U；↑U 还需处于起跳窗口。"
+    },
+    {
+      "fighter": "shear",
+      "moves": [
+        {
+          "id": "shear1",
+          "name": "单指斜斩",
+          "startup": 0.078,
+          "active": 0.085,
+          "recovery": 0.15
+        },
+        {
+          "id": "shear2",
+          "name": "交叉斩",
+          "startup": 0.088,
+          "active": 0.085,
+          "recovery": 0.17
+        },
+        {
+          "id": "shear3",
+          "name": "踏步袈裟斩",
+          "startup": 0.113,
+          "active": 0.1,
+          "recovery": 0.34
+        },
+        {
+          "id": "shearSkillUp",
+          "name": "斜上斩击波",
+          "startup": 0.12,
+          "active": 0.05,
+          "recovery": 0.24
+        },
+        {
+          "id": "shearSkillDown",
+          "name": "贴地低斩",
+          "startup": 0.15,
+          "active": 0.05,
+          "recovery": 0.24
+        },
+        {
+          "id": "shearFront",
+          "name": "踏刃",
+          "startup": 0.115,
+          "active": 0.105,
+          "recovery": 0.22
+        },
+        {
+          "id": "shearLate",
+          "name": "延迟追斩",
+          "startup": 0.245,
+          "active": 0.09,
+          "recovery": 0.3
+        },
+        {
+          "id": "shearBranch",
+          "name": "跨步掌",
+          "startup": 0.11,
+          "active": 0.11,
+          "recovery": 0.19
+        },
+        {
+          "id": "shear4",
+          "name": "绯击",
+          "startup": 0.098,
+          "active": 0.105,
+          "recovery": 0.17
+        },
+        {
+          "id": "shear5",
+          "name": "裂锋",
+          "startup": 0.118,
+          "active": 0.095,
+          "recovery": 0.27
+        }
+      ],
+      "paths": [
+        {
+          "from": "shear1",
+          "to": "shear2",
+          "window": 0.27
+        },
+        {
+          "from": "shear1",
+          "to": "shearSkillUp",
+          "window": 0.27
+        },
+        {
+          "from": "shear1",
+          "to": "shearSkillDown",
+          "window": 0.27
+        },
+        {
+          "from": "shear1",
+          "to": "U",
+          "window": 0.27
+        },
+        {
+          "from": "shear2",
+          "to": "shear3",
+          "window": 0.27
+        },
+        {
+          "from": "shear2",
+          "to": "shearSkillUp",
+          "window": 0.27
+        },
+        {
+          "from": "shear2",
+          "to": "shearSkillDown",
+          "window": 0.27
+        },
+        {
+          "from": "shear2",
+          "to": "U",
+          "window": 0.27
+        },
+        {
+          "from": "shear3",
+          "to": "shearSkillUp",
+          "window": 0.27
+        },
+        {
+          "from": "shear3",
+          "to": "shearSkillDown",
+          "window": 0.27
+        },
+        {
+          "from": "shear3",
+          "to": "U",
+          "window": 0.27
+        },
+        {
+          "from": "shearFront",
+          "to": "shear2",
+          "window": 0.27
+        },
+        {
+          "from": "shear1",
+          "to": "shearLate",
+          "window": 0.43999999999999995
+        },
+        {
+          "from": "shear2",
+          "to": "shearBranch",
+          "window": 0.27
+        },
+        {
+          "from": "shearLate",
+          "to": "shear3",
+          "window": 0.32
+        },
+        {
+          "from": "shearLate",
+          "to": "shearBranch",
+          "window": 0.32
+        },
+        {
+          "from": "shearBranch",
+          "to": "shear4",
+          "window": 0.34
+        },
+        {
+          "from": "shear4",
+          "to": "shear5",
+          "window": 0.34
+        }
+      ],
+      "buffer": 0.1,
+      "confirmedGroundSkill": "命中且对手仍处于硬直时，地面招式可取消到 U、↓U；↑U 还需处于起跳窗口。"
+    },
+    {
+      "fighter": "edge",
+      "moves": [
+        {
+          "id": "edge1",
+          "name": "横锋",
+          "startup": 0.078,
+          "active": 0.105,
+          "recovery": 0.145
+        },
+        {
+          "id": "edge2",
+          "name": "回锋",
+          "startup": 0.09,
+          "active": 0.095,
+          "recovery": 0.165
+        },
+        {
+          "id": "edge3",
+          "name": "挑锋",
+          "startup": 0.1,
+          "active": 0.1,
+          "recovery": 0.19
+        },
+        {
+          "id": "edgeSkillUp",
+          "name": "里香向上拍击",
+          "startup": 0.16,
+          "active": 0.075,
+          "recovery": 0.25
+        },
+        {
+          "id": "edgeSkillDown",
+          "name": "里香地面压制",
+          "startup": 0.17,
+          "active": 0.08,
+          "recovery": 0.27
+        },
+        {
+          "id": "edgeFront",
+          "name": "进身刺",
+          "startup": 0.119,
+          "active": 0.11,
+          "recovery": 0.23
+        }
+      ],
+      "paths": [
+        {
+          "from": "edge1",
+          "to": "edge2",
+          "window": 0.27
+        },
+        {
+          "from": "edge1",
+          "to": "edgeSkillUp",
+          "window": 0.27
+        },
+        {
+          "from": "edge1",
+          "to": "edgeSkillDown",
+          "window": 0.27
+        },
+        {
+          "from": "edge1",
+          "to": "U",
+          "window": 0.27
+        },
+        {
+          "from": "edge2",
+          "to": "edge3",
+          "window": 0.27
+        },
+        {
+          "from": "edge2",
+          "to": "edgeSkillUp",
+          "window": 0.27
+        },
+        {
+          "from": "edge2",
+          "to": "edgeSkillDown",
+          "window": 0.27
+        },
+        {
+          "from": "edge2",
+          "to": "U",
+          "window": 0.27
+        },
+        {
+          "from": "edge3",
+          "to": "jump",
+          "window": 0.49
+        },
+        {
+          "from": "edge3",
+          "to": "edgeSkillUp",
+          "window": 0.49
+        },
+        {
+          "from": "edge3",
+          "to": "edgeSkillDown",
+          "window": 0.49
+        },
+        {
+          "from": "edge3",
+          "to": "U",
+          "window": 0.49
+        },
+        {
+          "from": "edgeFront",
+          "to": "edge2",
+          "window": 0.27
+        },
+        {
+          "from": "edge2",
+          "to": "edgeFront",
+          "window": 0.27
+        }
+      ],
+      "buffer": 0.1,
+      "confirmedGroundSkill": "命中且对手仍处于硬直时，地面招式可取消到 U、↓U；↑U 还需处于起跳窗口。"
+    }
+  ],
+  "moves": [
+    {
+      "id": "prism",
+      "before": [
+        {
+          "id": "prism1",
+          "name": "前踏掌击",
+          "startup": 0.09,
+          "active": 0.06,
+          "recovery": 0.16,
+          "displacement": 14,
+          "range": 150,
+          "damageBeforeScaling": 9,
+          "cancel": []
+        },
+        {
+          "id": "prism2",
+          "name": "回旋踢",
+          "startup": 0.08,
+          "active": 0.06,
+          "recovery": 0.18,
+          "displacement": 9,
+          "range": 163,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "prism3",
+          "name": "推击",
+          "startup": 0.11,
+          "active": 0.07,
+          "recovery": 0.25,
+          "displacement": 0,
+          "range": 151,
+          "damageBeforeScaling": 15,
+          "cancel": []
+        },
+        {
+          "id": "prismAir",
+          "name": "坠掌",
+          "startup": 0.08,
+          "active": 0.13,
+          "recovery": 0.16,
+          "displacement": 0,
+          "range": 101,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "prismSlam",
+          "name": "坠光",
+          "startup": 0.08,
+          "active": 0.3,
+          "recovery": 0.27,
+          "displacement": 0,
+          "range": 86,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "prismAirDash",
+          "name": "空中闪步",
+          "startup": 0,
+          "active": 0.18,
+          "recovery": 0,
+          "displacement": 0,
+          "range": 0,
+          "damageBeforeScaling": 0,
+          "cancel": []
+        }
+      ],
+      "after": [
+        {
+          "id": "prism1",
+          "name": "前踏掌击",
+          "startup": 0.09,
+          "active": 0.06,
+          "recovery": 0.16,
+          "displacement": 14,
+          "range": 150,
+          "damageBeforeScaling": 9,
+          "cancel": [
+            "J2",
+            "U",
+            "K",
+            "→J",
+            "↓J",
+            "↑J"
+          ]
+        },
+        {
+          "id": "prism2",
+          "name": "回旋踢",
+          "startup": 0.08,
+          "active": 0.06,
+          "recovery": 0.18,
+          "displacement": 9,
+          "range": 163,
+          "damageBeforeScaling": 11,
+          "cancel": [
+            "J3",
+            "U",
+            "K",
+            "→J",
+            "↓J",
+            "↑J"
+          ]
+        },
+        {
+          "id": "prism3",
+          "name": "推击",
+          "startup": 0.11,
+          "active": 0.07,
+          "recovery": 0.25,
+          "displacement": 0,
+          "range": 151,
+          "damageBeforeScaling": 15,
+          "cancel": [
+            "U",
+            "K"
+          ]
+        },
+        {
+          "id": "prismAir",
+          "name": "坠掌",
+          "startup": 0.08,
+          "active": 0.13,
+          "recovery": 0.16,
+          "displacement": 0,
+          "range": 101,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "prismSlam",
+          "name": "坠光",
+          "startup": 0.08,
+          "active": 0.3,
+          "recovery": 0.27,
+          "displacement": 0,
+          "range": 86,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "prismAirDash",
+          "name": "空中闪步",
+          "startup": 0,
+          "active": 0.18,
+          "recovery": 0,
+          "displacement": 0,
+          "range": 0,
+          "damageBeforeScaling": 0,
+          "cancel": []
+        }
+      ]
+    },
+    {
+      "id": "shear",
+      "before": [
+        {
+          "id": "shear1",
+          "name": "单指斜斩",
+          "startup": 0.078,
+          "active": 0.085,
+          "recovery": 0.15,
+          "displacement": 0,
+          "range": 120,
+          "damageBeforeScaling": 9,
+          "cancel": []
+        },
+        {
+          "id": "shear2",
+          "name": "交叉斩",
+          "startup": 0.088,
+          "active": 0.085,
+          "recovery": 0.17,
+          "displacement": 0,
+          "range": 130,
+          "damageBeforeScaling": 10,
+          "cancel": []
+        },
+        {
+          "id": "shear3",
+          "name": "踏步袈裟斩",
+          "startup": 0.113,
+          "active": 0.1,
+          "recovery": 0.34,
+          "displacement": 14.69,
+          "range": 142,
+          "damageBeforeScaling": 14,
+          "cancel": []
+        },
+        {
+          "id": "shearTurn",
+          "name": "转身反斩",
+          "startup": 0.14,
+          "active": 0.06,
+          "recovery": 0.2,
+          "displacement": 0,
+          "range": 120,
+          "damageBeforeScaling": 9,
+          "cancel": []
+        },
+        {
+          "id": "shearAir",
+          "name": "压弦",
+          "startup": 0.09,
+          "active": 0.13,
+          "recovery": 0.19,
+          "displacement": 0,
+          "range": 106,
+          "damageBeforeScaling": 10,
+          "cancel": []
+        },
+        {
+          "id": "shearSlam",
+          "name": "坠刃",
+          "startup": 0.08,
+          "active": 0.3,
+          "recovery": 0.27,
+          "displacement": 0,
+          "range": 86,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "shearAirDash",
+          "name": "空中闪步",
+          "startup": 0,
+          "active": 0.18,
+          "recovery": 0,
+          "displacement": 0,
+          "range": 0,
+          "damageBeforeScaling": 0,
+          "cancel": []
+        }
+      ],
+      "after": [
+        {
+          "id": "shear1",
+          "name": "单指斜斩",
+          "startup": 0.08,
+          "active": 0.09,
+          "recovery": 0.16,
+          "displacement": 10.26,
+          "range": 120,
+          "damageBeforeScaling": 9,
+          "cancel": [
+            "J2",
+            "U",
+            "K",
+            "→J",
+            "↓J",
+            "↑J"
+          ]
+        },
+        {
+          "id": "shear2",
+          "name": "交叉斩",
+          "startup": 0.09,
+          "active": 0.09,
+          "recovery": 0.18,
+          "displacement": 13.11,
+          "range": 130,
+          "damageBeforeScaling": 10,
+          "cancel": [
+            "J3",
+            "U",
+            "K",
+            "→J",
+            "↓J",
+            "↑J"
+          ]
+        },
+        {
+          "id": "shear3",
+          "name": "回旋斩",
+          "startup": 0.12,
+          "active": 0.1,
+          "recovery": 0.34,
+          "displacement": 17.1,
+          "range": 151,
+          "damageBeforeScaling": 14,
+          "cancel": [
+            "U",
+            "K"
+          ]
+        },
+        {
+          "id": "shearTurn",
+          "name": "转身反斩",
+          "startup": 0.14,
+          "active": 0.06,
+          "recovery": 0.2,
+          "displacement": 0,
+          "range": 120,
+          "damageBeforeScaling": 9,
+          "cancel": []
+        },
+        {
+          "id": "shearAir",
+          "name": "压弦",
+          "startup": 0.09,
+          "active": 0.13,
+          "recovery": 0.19,
+          "displacement": 0,
+          "range": 106,
+          "damageBeforeScaling": 10,
+          "cancel": []
+        },
+        {
+          "id": "shearSlam",
+          "name": "坠刃",
+          "startup": 0.08,
+          "active": 0.3,
+          "recovery": 0.27,
+          "displacement": 0,
+          "range": 86,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "shearAirDash",
+          "name": "空中闪步",
+          "startup": 0,
+          "active": 0.18,
+          "recovery": 0,
+          "displacement": 0,
+          "range": 0,
+          "damageBeforeScaling": 0,
+          "cancel": []
+        }
+      ]
+    },
+    {
+      "id": "edge",
+      "before": [
+        {
+          "id": "edge1",
+          "name": "横锋",
+          "startup": 0.078,
+          "active": 0.105,
+          "recovery": 0.145,
+          "displacement": 0,
+          "range": 140,
+          "damageBeforeScaling": 10,
+          "cancel": []
+        },
+        {
+          "id": "edge2",
+          "name": "回锋",
+          "startup": 0.09,
+          "active": 0.095,
+          "recovery": 0.165,
+          "displacement": 0,
+          "range": 150,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "edge3",
+          "name": "挑锋",
+          "startup": 0.1,
+          "active": 0.1,
+          "recovery": 0.19,
+          "displacement": 19.8,
+          "range": 140,
+          "damageBeforeScaling": 15,
+          "cancel": []
+        },
+        {
+          "id": "edgeAir",
+          "name": "飞落刃",
+          "startup": 0.082,
+          "active": 0.15,
+          "recovery": 0.175,
+          "displacement": 0,
+          "range": 136,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "edgeSlam",
+          "name": "落刃",
+          "startup": 0.08,
+          "active": 0.3,
+          "recovery": 0.27,
+          "displacement": 0,
+          "range": 108,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "edgeAirDash",
+          "name": "空中闪步",
+          "startup": 0,
+          "active": 0.18,
+          "recovery": 0,
+          "displacement": 0,
+          "range": 0,
+          "damageBeforeScaling": 0,
+          "cancel": []
+        }
+      ],
+      "after": [
+        {
+          "id": "edge1",
+          "name": "横锋",
+          "startup": 0.08,
+          "active": 0.1,
+          "recovery": 0.16,
+          "displacement": 9.54,
+          "range": 140,
+          "damageBeforeScaling": 10,
+          "cancel": [
+            "J2",
+            "U",
+            "K",
+            "→J",
+            "↓J",
+            "↑J"
+          ]
+        },
+        {
+          "id": "edge2",
+          "name": "回锋",
+          "startup": 0.09,
+          "active": 0.1,
+          "recovery": 0.18,
+          "displacement": 12.19,
+          "range": 150,
+          "damageBeforeScaling": 11,
+          "cancel": [
+            "J3",
+            "U",
+            "K",
+            "→J",
+            "↓J",
+            "↑J"
+          ]
+        },
+        {
+          "id": "edge3",
+          "name": "横斩收势",
+          "startup": 0.12,
+          "active": 0.1,
+          "recovery": 0.32,
+          "displacement": 15.9,
+          "range": 140,
+          "damageBeforeScaling": 15,
+          "cancel": [
+            "U",
+            "K"
+          ]
+        },
+        {
+          "id": "edgeAir",
+          "name": "飞落刃",
+          "startup": 0.082,
+          "active": 0.15,
+          "recovery": 0.175,
+          "displacement": 0,
+          "range": 136,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "edgeSlam",
+          "name": "落刃",
+          "startup": 0.08,
+          "active": 0.3,
+          "recovery": 0.27,
+          "displacement": 0,
+          "range": 108,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "edgeAirDash",
+          "name": "空中闪步",
+          "startup": 0,
+          "active": 0.18,
+          "recovery": 0,
+          "displacement": 0,
+          "range": 0,
+          "damageBeforeScaling": 0,
+          "cancel": []
+        }
+      ]
+    },
+    {
+      "id": "pulse",
+      "before": [
+        {
+          "id": "pulse1",
+          "name": "点拳",
+          "startup": 0.055,
+          "active": 0.077,
+          "recovery": 0.115,
+          "displacement": 0,
+          "range": 85,
+          "damageBeforeScaling": 8,
+          "cancel": []
+        },
+        {
+          "id": "pulse2",
+          "name": "摆拳",
+          "startup": 0.064,
+          "active": 0.08,
+          "recovery": 0.125,
+          "displacement": 5.82,
+          "range": 98,
+          "damageBeforeScaling": 10,
+          "cancel": []
+        },
+        {
+          "id": "pulse3",
+          "name": "升拳",
+          "startup": 0.082,
+          "active": 0.095,
+          "recovery": 0.17,
+          "displacement": 0,
+          "range": 110,
+          "damageBeforeScaling": 13,
+          "cancel": []
+        },
+        {
+          "id": "pulseTurn",
+          "name": "转身反拳",
+          "startup": 0.14,
+          "active": 0.06,
+          "recovery": 0.2,
+          "displacement": 0,
+          "range": 74,
+          "damageBeforeScaling": 8,
+          "cancel": []
+        },
+        {
+          "id": "pulseAir",
+          "name": "下砸拳",
+          "startup": 0.073,
+          "active": 0.135,
+          "recovery": 0.15,
+          "displacement": 0,
+          "range": 100,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "pulseSlam",
+          "name": "砸地拳",
+          "startup": 0.08,
+          "active": 0.3,
+          "recovery": 0.27,
+          "displacement": 0,
+          "range": 86,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "pulseAirDash",
+          "name": "空中闪步",
+          "startup": 0,
+          "active": 0.18,
+          "recovery": 0,
+          "displacement": 0,
+          "range": 0,
+          "damageBeforeScaling": 0,
+          "cancel": []
+        }
+      ],
+      "after": [
+        {
+          "id": "pulse1",
+          "name": "点拳",
+          "startup": 0.07,
+          "active": 0.085,
+          "recovery": 0.18,
+          "displacement": 8.82,
+          "range": 85,
+          "damageBeforeScaling": 8,
+          "cancel": [
+            "J2",
+            "U",
+            "K",
+            "→J",
+            "↓J",
+            "↑J"
+          ]
+        },
+        {
+          "id": "pulse2",
+          "name": "摆拳",
+          "startup": 0.08,
+          "active": 0.09,
+          "recovery": 0.18,
+          "displacement": 11.27,
+          "range": 98,
+          "damageBeforeScaling": 10,
+          "cancel": [
+            "J3",
+            "U",
+            "K",
+            "→J",
+            "↓J",
+            "↑J"
+          ]
+        },
+        {
+          "id": "pulse3",
+          "name": "转身回旋拳",
+          "startup": 0.12,
+          "active": 0.1,
+          "recovery": 0.34,
+          "displacement": 14.7,
+          "range": 119,
+          "damageBeforeScaling": 13,
+          "cancel": [
+            "U",
+            "K"
+          ]
+        },
+        {
+          "id": "pulseTurn",
+          "name": "转身反拳",
+          "startup": 0.14,
+          "active": 0.06,
+          "recovery": 0.2,
+          "displacement": 0,
+          "range": 74,
+          "damageBeforeScaling": 8,
+          "cancel": []
+        },
+        {
+          "id": "pulseAir",
+          "name": "下砸拳",
+          "startup": 0.073,
+          "active": 0.135,
+          "recovery": 0.15,
+          "displacement": 0,
+          "range": 100,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "pulseSlam",
+          "name": "砸地拳",
+          "startup": 0.08,
+          "active": 0.3,
+          "recovery": 0.27,
+          "displacement": 0,
+          "range": 86,
+          "damageBeforeScaling": 11,
+          "cancel": []
+        },
+        {
+          "id": "pulseAirDash",
+          "name": "空中闪步",
+          "startup": 0,
+          "active": 0.18,
+          "recovery": 0,
+          "displacement": 0,
+          "range": 0,
+          "damageBeforeScaling": 0,
+          "cancel": []
+        }
+      ]
+    }
+  ]
+}

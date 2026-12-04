@@ -16,6 +16,11 @@
       prism: { basic:[1,12,57], cancel:28, advanced:[1,12,45], flash:25 },
       shear: { basic:[1,14,49], cancel:28, advanced:[1,14,37], flash:25 },
       edge: { basic:[1,14,49], cancel:28, advanced:[1,14,37], flash:31 },
+    },
+    moduleRoutes: {
+      pulse:{basic:[1,10,73],cancel:29,advanced:[1,17,52],flash:29},
+      shear:{basic:[1,12,70],cancel:29,advanced:[1,17,62],flash:25},
+      edge:{basic:[1,12,72],cancel:29,advanced:[1,17,66],flash:31},
     }
   };
   const rules = CONFIG.lessons;
@@ -26,8 +31,9 @@
   const caption = row => [...row.dirs.map(d=>({left:"←",right:"→",up:"↑",down:"↓"})[d]), keyboard[row.key]].join(" + ");
   const enabled = lesson => (lesson.requires ?? []).every(key=>CONFIG.features[key]);
 
+  const routeFor=id=>CONFIG.features.attackV2&&rules.moduleRoutes[id]||rules.routes[id];
   function courses(id) {
-    const route=rules.routes[id];
+    const route=routeFor(id);
     const basics=n=>Array.from({length:n},(_,i)=>({...event("hit",id+(i+1)),combo:i+1}));
     const combo=route.basic.map(t=>tap(t,"attack"));
     const downSkill=id+"SkillDown";
@@ -188,5 +194,5 @@
         confirmedGroundSkill:"命中且对手仍处于硬直时，地面招式可取消到 U、↓U；↑U 还需处于起跳窗口。"}];
     });
   }
-  globalThis.Training = {Lesson,courses,logInput,caption,cancelGraph};
+  globalThis.Training = {Lesson,courses,logInput,caption,cancelGraph,routeFor};
 })();

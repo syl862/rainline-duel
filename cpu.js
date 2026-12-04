@@ -39,6 +39,8 @@
       const intent=this.standardIntent(match,index);
       const defense=this.guardIntent(match,index,intent);
       if(defense)return defense;
+      const finisher=this.finishIntent(match,index);
+      if(finisher)return finisher;
       const basic=match.enabled("directionalAttacks"), skills=match.enabled("skills")&&match.enabled("directionalSkills");
       if (!match.enabled("ai") || (!basic&&!skills) || match.phase!=="fight") return intent;
       if(this.decision!=="vary attack") intent.neutralDirection=true;
@@ -110,6 +112,32 @@
       if(choice==="UP") pressed.add("up");
       this.decision="directional "+choice;
       return {pressed,held:new Set([key])};
+    }
+    finishIntent(match,index) {
+      if(!match.enabled("attackV2")||!match.enabled("ai")||match.phase!=="fight")return null;
+      const me=match.players[index], foe=match.players[1-index];
+      if(this.finisherPlayer!==me){this.finisherPlayer=me;this.chargeUntil=0;this.finisherRead=null;}
+      if(me.action?.charge){
+        this.decision="charge finisher";
+        return {pressed:new Set(),held:new Set(match.now<this.chargeUntil?["attack"]:[])};
+      }
+      if(match.incapacitated(me)||me.y)return null;
+      const combo=match.comboWindow(me), rules=Fight.CONFIG.moves.module;
+      const gap=Math.abs(me.x-foe.x);
+      if(combo?.stage===2&&this.finisherRead!==combo){
+        this.finisherRead=combo;
+        if((foe.guarding||!foe.walking&&gap>=Fight.moves[me.id+"1"].range*.68)&&
+          gap<=Fight.moves[me.id+"3"].range&&this.random()<rules.cpuCharge[this.difficulty]){
+          this.decision="prepare charged finisher";
+          this.chargeUntil=match.now+rules.cpuHold[0]+this.random()*(rules.cpuHold[1]-rules.cpuHold[0]);
+          return {pressed:new Set(["attack"]),held:new Set(["attack"]),neutralDirection:true};
+        }
+      }
+      if(!me.action&&Fight.moves[me.id+"Turn"]&&match.now-(me.turnAt??-Infinity)<rules.turn.recent&&gap<=Fight.moves[me.id+"Turn"].range){
+        this.decision="turn counter";
+        return {pressed:new Set(["attack"]),held:new Set(),neutralDirection:true};
+      }
+      return null;
     }
     guardIntent(match,index,intent) {
       if(!match.enabled("ai")||!match.enabled("guardSystem")||match.phase!=="fight")return null;
