@@ -25,6 +25,16 @@ def action(page, direction, key):
     page.clock.run_for(45)
     return state(page)["players"][0]["action"]
 
+def finish_fixture(page, fighter):
+    page.evaluate("__game.test.setHealth(1,1)")
+    gap=56 if fighter=="pulse" else 100
+    for _ in range(35):
+        if state(page)["phase"]!="fight":
+            break
+        page.evaluate("gap=>{__game.test.place(0,{x:500,y:0});__game.test.place(1,{x:500+gap,y:0})}",gap)
+        page.keyboard.press("KeyJ")
+        page.clock.run_for(145)
+
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -46,12 +56,7 @@ if __name__ == "__main__":
             first = state(page)
             assert first["cpuActions"]>0,first
             for r in range(2):
-                page.evaluate("()=>{__game.test.setHealth(1,1);__game.test.place(0,{x:500,y:0});__game.test.place(1,{x:555,y:0})}")
-                for attempt in range(25):
-                    if state(page)["phase"]!="fight":
-                        break
-                    page.keyboard.press("KeyJ")
-                    page.clock.run_for(140)
+                finish_fixture(page,p1)
                 page.clock.run_for(1250)
                 assert state(page)["wins"][0]==r+1,state(page)
                 if r==0:
@@ -74,8 +79,7 @@ if __name__ == "__main__":
                     if name=="loss":
                         page.evaluate("__game.test.setHealth(0,0)")
                     else:
-                        page.evaluate("()=>{__game.test.setHealth(1,1);__game.test.place(0,{x:500,y:0});__game.test.place(1,{x:550,y:0})}")
-                        page.keyboard.press("KeyJ")
+                        finish_fixture(page,"pulse")
                     page.clock.run_for(1450)
                     if r==0:
                         page.locator("#overlay-actions button").first.click()

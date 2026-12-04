@@ -665,17 +665,6 @@
           "range": 86,
           "damageBeforeScaling": 11,
           "cancel": []
-        },
-        {
-          "id": "prismAirDash",
-          "name": "空中闪步",
-          "startup": 0,
-          "active": 0.18,
-          "recovery": 0,
-          "displacement": 0,
-          "range": 0,
-          "damageBeforeScaling": 0,
-          "cancel": []
         }
       ],
       "after": [
@@ -757,7 +746,7 @@
           "startup": 0,
           "active": 0.18,
           "recovery": 0,
-          "displacement": 0,
+          "displacement": 47,
           "range": 0,
           "damageBeforeScaling": 0,
           "cancel": []
@@ -801,17 +790,6 @@
           "cancel": []
         },
         {
-          "id": "shearTurn",
-          "name": "转身反斩",
-          "startup": 0.14,
-          "active": 0.06,
-          "recovery": 0.2,
-          "displacement": 0,
-          "range": 120,
-          "damageBeforeScaling": 9,
-          "cancel": []
-        },
-        {
           "id": "shearAir",
           "name": "压弦",
           "startup": 0.09,
@@ -831,17 +809,6 @@
           "displacement": 0,
           "range": 86,
           "damageBeforeScaling": 11,
-          "cancel": []
-        },
-        {
-          "id": "shearAirDash",
-          "name": "空中闪步",
-          "startup": 0,
-          "active": 0.18,
-          "recovery": 0,
-          "displacement": 0,
-          "range": 0,
-          "damageBeforeScaling": 0,
           "cancel": []
         }
       ],
@@ -897,17 +864,6 @@
           ]
         },
         {
-          "id": "shearTurn",
-          "name": "转身反斩",
-          "startup": 0.14,
-          "active": 0.06,
-          "recovery": 0.2,
-          "displacement": 0,
-          "range": 120,
-          "damageBeforeScaling": 9,
-          "cancel": []
-        },
-        {
           "id": "shearAir",
           "name": "压弦",
           "startup": 0.09,
@@ -930,12 +886,23 @@
           "cancel": []
         },
         {
+          "id": "shearTurn",
+          "name": "转身反斩",
+          "startup": 0.14,
+          "active": 0.06,
+          "recovery": 0.2,
+          "displacement": 0,
+          "range": 120,
+          "damageBeforeScaling": 9,
+          "cancel": []
+        },
+        {
           "id": "shearAirDash",
           "name": "空中闪步",
           "startup": 0,
           "active": 0.18,
           "recovery": 0,
-          "displacement": 0,
+          "displacement": 57,
           "range": 0,
           "damageBeforeScaling": 0,
           "cancel": []
@@ -998,17 +965,6 @@
           "displacement": 0,
           "range": 108,
           "damageBeforeScaling": 11,
-          "cancel": []
-        },
-        {
-          "id": "edgeAirDash",
-          "name": "空中闪步",
-          "startup": 0,
-          "active": 0.18,
-          "recovery": 0,
-          "displacement": 0,
-          "range": 0,
-          "damageBeforeScaling": 0,
           "cancel": []
         }
       ],
@@ -1091,7 +1047,7 @@
           "startup": 0,
           "active": 0.18,
           "recovery": 0,
-          "displacement": 0,
+          "displacement": 53,
           "range": 0,
           "damageBeforeScaling": 0,
           "cancel": []
@@ -1135,17 +1091,6 @@
           "cancel": []
         },
         {
-          "id": "pulseTurn",
-          "name": "转身反拳",
-          "startup": 0.14,
-          "active": 0.06,
-          "recovery": 0.2,
-          "displacement": 0,
-          "range": 74,
-          "damageBeforeScaling": 8,
-          "cancel": []
-        },
-        {
           "id": "pulseAir",
           "name": "下砸拳",
           "startup": 0.073,
@@ -1165,17 +1110,6 @@
           "displacement": 0,
           "range": 86,
           "damageBeforeScaling": 11,
-          "cancel": []
-        },
-        {
-          "id": "pulseAirDash",
-          "name": "空中闪步",
-          "startup": 0,
-          "active": 0.18,
-          "recovery": 0,
-          "displacement": 0,
-          "range": 0,
-          "damageBeforeScaling": 0,
           "cancel": []
         }
       ],
@@ -1231,17 +1165,6 @@
           ]
         },
         {
-          "id": "pulseTurn",
-          "name": "转身反拳",
-          "startup": 0.14,
-          "active": 0.06,
-          "recovery": 0.2,
-          "displacement": 0,
-          "range": 74,
-          "damageBeforeScaling": 8,
-          "cancel": []
-        },
-        {
           "id": "pulseAir",
           "name": "下砸拳",
           "startup": 0.073,
@@ -1264,12 +1187,23 @@
           "cancel": []
         },
         {
+          "id": "pulseTurn",
+          "name": "转身反拳",
+          "startup": 0.14,
+          "active": 0.06,
+          "recovery": 0.2,
+          "displacement": 0,
+          "range": 74,
+          "damageBeforeScaling": 8,
+          "cancel": []
+        },
+        {
           "id": "pulseAirDash",
           "name": "空中闪步",
           "startup": 0,
           "active": 0.18,
           "recovery": 0,
-          "displacement": 0,
+          "displacement": 49,
           "range": 0,
           "damageBeforeScaling": 0,
           "cancel": []

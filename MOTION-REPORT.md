@@ -75,3 +75,9 @@ Chromium 验证了免费版、强化扣费、冷却反馈、方向技能、后�
 
 - `combat.js`、`cpu.js` 负责动作、判定及 AI。 `app.js`、`stage.js`、`fighter-art.js`、`style.css` 更新手感提示和绘制。 `animation-inspector.js` 与 `training.js` 同步当前动作。
 - `movement-keyboard.py`、`attack-keyboard.py`、`skill-keyboard.py`、`motion-match.py` 为真实页面键盘回归。 `motion-animation.py` 导出逐帧接触表。 `motion-frames.cjs` 生成招式帧数据及取消图。
+
+GitHub Pages 的发布包确认 9 个页面资源均引用 `skill2`。下载发布包后，再以 Chromium 键盘从满血完成一场普通人机，虎杖对五条两回合分别为 39.49 与 33.10 秒。公开网址在执行环境返回 `ERR_NETWORK_ACCESS_DENIED`，公网整场未验证。截图来自发布包。
+
+评级专项仍断言同样的胜负与评级结果。新版 CPU 能主动拉开和反击，所以在既有 1 HP 评级测试中，每次键盘重试都把双方放回技能范围。满血人机回归独立运行，全程不调用位置或生命设置。
+
+[乙骨收尾改前](animation-evidence/skill2-edge-finisher-before.png) · [乙骨收尾改后](animation-evidence/skill2-edge-finisher-after.png) · [发布包实战结算](animation-evidence/skill2-release-match.png)

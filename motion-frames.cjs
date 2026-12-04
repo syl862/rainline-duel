@@ -11,11 +11,14 @@ function sample(id, enabled) {
   const match=new Match([id,"edge"],{showcase:true});
   const [p,rival]=match.players;
   p.x=380;rival.x=800;
-  return [id+"1",id+"2",id+"3",id+"Turn",id+"Air",id+"Slam",id+"AirDash"].filter(key=>moves[key]).map(key=>{
+  const ids=[id+"1",id+"2",id+"3",id+"Air",id+"Slam"];
+  if(enabled)ids.push(id+"Turn",id+"AirDash");
+  return ids.filter(key=>moves[key]).map(key=>{
     p.turnAt=null;
     match.startAction(p,key);
     const a=p.action;
-    const stepDistance=a.stepDistance??(a.plantStep?a.stride*a.startup:a.stride*(a.startup+.32*a.active))??0;
+    const stepDistance=a.airDash?CONFIG.moves.bodyWidths[id]*CONFIG.jump.dashWidths:
+      a.stepDistance??(a.plantStep?a.stride*a.startup:a.stride*(a.startup+.32*a.active))??0;
     return {id:key,name:a.name,startup:a.startup,active:a.active,recovery:a.recovery,
       displacement:Number.isFinite(stepDistance)?+stepDistance.toFixed(2):0,
       range:a.range,damageBeforeScaling:a.damage,
