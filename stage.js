@@ -300,7 +300,7 @@
       if(env.flashUntil>env.age){c.fillStyle='#cce9ff46';c.fillRect(0,0,W,H);}
     }
     for(const zone of match?.zones||[]) {
-      disc(c,zone.x,FLOOR+2,cfg.skill.radius,7,zone.mark?'#78edff66':'#9867ff55');
+      disc(c,zone.x,FLOOR+2,zone.radius??cfg.skill.radius,7,zone.mark?'#78edff66':'#9867ff55');
       if(zone.mark) disc(c,zone.x,FLOOR-(zone.y??28),11,11,'#adf5ff');
     }
     const impact=match?.enabled('fx') && match.effects.findLast(e=>e.type==='hit'||e.type==='black-flash');
@@ -352,6 +352,12 @@
       if(p.status?.summon) summon(c,p.status.summon,fightTime);
       const y=FLOOR-elevation, action=p.action;
       SkillArt.aura(c,p,y,fightTime);
+      if(action?.skillV2&&action.phase==="startup"){
+        const color=Fight.fighters[p.id].color;
+        c.save();c.globalAlpha=action.enhanced?.80:.44;
+        disc(c,x+action.facing*25,y-64,action.enhanced?16:9,action.enhanced?13:7,color);
+        c.restore();
+      }
       if(action?.charge){
         const color=Fight.fighters[p.id].color,tier=action.charge.tier;
         c.save();c.globalAlpha=.35+tier*.13;

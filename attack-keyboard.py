@@ -45,7 +45,8 @@ if __name__=="__main__":
             done=tick_until(page,lambda s:s["players"][0].get("action") is None)
             print(json.dumps({"fighter":fighter,"firstToThirdHit":round(impact-first,3),
                               "firstToReady":round(done["now"]-first,3),"damage":round(250-strike["players"][1]["hp"],1)}),flush=True)
-        if os.getenv("EXPECT_NEW_ATTACK")=="1":
+        expected="1" if page.evaluate("Fight.CONFIG.features.attackV2===true") else "0"
+        if os.getenv("EXPECT_NEW_ATTACK",expected)=="1":
             fight(page,"pulse")
             third(page,"pulse",True)
             tick_until(page,lambda s:s["players"][0].get("charge",0)>=.60)

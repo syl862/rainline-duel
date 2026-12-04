@@ -156,7 +156,8 @@ if __name__=="__main__":
         if os.getenv("JUMP_MATRIX","1")=="1":
             print(json.dumps(jump_ins(page)),flush=True)
         assert not errors,errors
-        if os.getenv("EXPECT_NEW_JUMP")=="1":
+        expected="1" if page.evaluate("Fight.CONFIG.features.jumpV2===true") else "0"
+        if os.getenv("EXPECT_NEW_JUMP",expected)=="1":
             assert report["tap"]["airMs"] in range(350,410),report
             assert report["holding"]["airMs"] in range(490,550),report
             assert report["holding"]["height"]>report["tap"]["height"],report

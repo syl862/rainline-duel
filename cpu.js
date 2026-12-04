@@ -200,7 +200,8 @@
         return gap<55&&foe.guarding ? {held:new Set(),pressed:new Set(['grab'])} :
           {held:new Set(/Low$|DirDown$/.test(repeat.move)?[]:['down']),pressed:new Set(['attack'])};
       }
-      const validSkill=me.meter>=Fight.CONFIG.skill.cost&&now>=me.abilityAt&&!me.y;
+      const validSkill=!me.y&&(match.enabled("skillV2")?match.skillReady(me,Fight.CONFIG.skills.neutral[me.id]):
+        me.meter>=Fight.CONFIG.skill.cost&&now>=me.abilityAt);
       if(intent.pressed.has('skill')&&!validSkill) {
         intent.pressed.delete('skill');
         intent.held.delete('skill');

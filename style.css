@@ -175,3 +175,10 @@ kbd { display: inline-block; color: #eef6ff; font-size: .77rem; background: #151
 .input-history { position:absolute; z-index:2; inset:30% auto auto 11px; max-width:85%;
   background:#091626da; border-radius:4px; padding:.25em .5em; font-size:.72rem; pointer-events:none; }
 .input-history:empty { display:none; }
+.skill-slots { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem; margin-top:.2rem; }
+.side-two .skill-slots { justify-content:flex-end; }
+.skill-slot { display:grid; place-content:center; width:clamp(21px,3vw,32px); aspect-ratio:1; border-radius:50%;
+  border:1px solid #6b9eb3; color:#a2e4f5; background:#0b1b2c; font:700 clamp(.59rem,1vw,.75rem) system-ui; }
+.skill-slot[data-enhanced="true"][data-cooling="false"] { color:#f8d0ff; border-color:#de93fa; box-shadow:0 0 6px #cc64fa80; }
+.skill-slot[data-cooling="true"] { color:#a1a9bc; border-color:#657186; }
+.skill-notice { font-size:clamp(.55rem,1vw,.75rem); color:#ffd699; text-shadow:0 1px 4px #000; }

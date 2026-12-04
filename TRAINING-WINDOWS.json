@@ -613,9 +613,9 @@
           "inputs": [
             {
               "timeMs": 242,
-              "earlyMs": 158,
+              "earlyMs": 225,
               "lateMs": 158,
-              "widthMs": 316.7,
+              "widthMs": 383.3,
               "below150ms": false
             }
           ],
@@ -623,14 +623,14 @@
           "previousInputs": [
             {
               "timeMs": 242,
-              "earlyMs": 158,
+              "earlyMs": 225,
               "lateMs": 158,
-              "widthMs": 316.7,
+              "widthMs": 383.3,
               "below150ms": false
             }
           ],
           "flashes": 0,
-          "damage": 9
+          "damage": 10.6
         },
         {
           "route": "advanced",
@@ -649,9 +649,9 @@
             },
             {
               "timeMs": 433,
-              "earlyMs": 42,
+              "earlyMs": 117,
               "lateMs": 267,
-              "widthMs": 308.3,
+              "widthMs": 383.3,
               "below150ms": false
             }
           ],
@@ -666,14 +666,14 @@
             },
             {
               "timeMs": 433,
-              "earlyMs": 42,
+              "earlyMs": 117,
               "lateMs": 267,
-              "widthMs": 308.3,
+              "widthMs": 383.3,
               "below150ms": false
             }
           ],
           "flashes": 0,
-          "damage": 12.5
+          "damage": 13.8
         }
       ]
     },
@@ -732,9 +732,9 @@
           "inputs": [
             {
               "timeMs": 233,
-              "earlyMs": 133,
+              "earlyMs": 217,
               "lateMs": 142,
-              "widthMs": 275,
+              "widthMs": 358.3,
               "below150ms": false
             }
           ],
@@ -742,14 +742,14 @@
           "previousInputs": [
             {
               "timeMs": 233,
-              "earlyMs": 133,
+              "earlyMs": 217,
               "lateMs": 142,
-              "widthMs": 275,
+              "widthMs": 358.3,
               "below150ms": false
             }
           ],
           "flashes": 0,
-          "damage": 10.4
+          "damage": 12.1
         },
         {
           "route": "advanced",
@@ -768,9 +768,9 @@
             },
             {
               "timeMs": 375,
-              "earlyMs": 75,
+              "earlyMs": 150,
               "lateMs": 217,
-              "widthMs": 291.7,
+              "widthMs": 366.7,
               "below150ms": false
             }
           ],
@@ -785,14 +785,14 @@
             },
             {
               "timeMs": 375,
-              "earlyMs": 75,
+              "earlyMs": 150,
               "lateMs": 217,
-              "widthMs": 291.7,
+              "widthMs": 366.7,
               "below150ms": false
             }
           ],
           "flashes": 0,
-          "damage": 14.1
+          "damage": 15.7
         }
       ]
     },
@@ -851,9 +851,9 @@
           "inputs": [
             {
               "timeMs": 242,
-              "earlyMs": 150,
+              "earlyMs": 225,
               "lateMs": 150,
-              "widthMs": 300,
+              "widthMs": 375,
               "below150ms": false
             }
           ],
@@ -861,14 +861,14 @@
           "previousInputs": [
             {
               "timeMs": 242,
-              "earlyMs": 150,
+              "earlyMs": 225,
               "lateMs": 150,
-              "widthMs": 300,
+              "widthMs": 375,
               "below150ms": false
             }
           ],
           "flashes": 0,
-          "damage": 10.8
+          "damage": 12.7
         },
         {
           "route": "advanced",
@@ -887,9 +887,9 @@
             },
             {
               "timeMs": 517,
-              "earlyMs": 108,
+              "earlyMs": 192,
               "lateMs": 217,
-              "widthMs": 325,
+              "widthMs": 408.3,
               "below150ms": false
             }
           ],
@@ -904,14 +904,14 @@
             },
             {
               "timeMs": 517,
-              "earlyMs": 108,
+              "earlyMs": 192,
               "lateMs": 217,
-              "widthMs": 325,
+              "widthMs": 408.3,
               "below150ms": false
             }
           ],
           "flashes": 0,
-          "damage": 14.1
+          "damage": 15.7
         }
       ]
     },
@@ -970,9 +970,9 @@
           "inputs": [
             {
               "timeMs": 242,
-              "earlyMs": 150,
+              "earlyMs": 225,
               "lateMs": 158,
-              "widthMs": 308.3,
+              "widthMs": 383.3,
               "below150ms": false
             }
           ],
@@ -980,14 +980,14 @@
           "previousInputs": [
             {
               "timeMs": 242,
-              "earlyMs": 150,
+              "earlyMs": 225,
               "lateMs": 158,
-              "widthMs": 308.3,
+              "widthMs": 383.3,
               "below150ms": false
             }
           ],
           "flashes": 0,
-          "damage": 11.3
+          "damage": 13.2
         },
         {
           "route": "advanced",
@@ -1006,9 +1006,9 @@
             },
             {
               "timeMs": 550,
-              "earlyMs": 125,
+              "earlyMs": 208,
               "lateMs": 208,
-              "widthMs": 333.3,
+              "widthMs": 416.7,
               "below150ms": false
             }
           ],
@@ -1023,14 +1023,14 @@
             },
             {
               "timeMs": 550,
-              "earlyMs": 125,
+              "earlyMs": 208,
               "lateMs": 208,
-              "widthMs": 333.3,
+              "widthMs": 416.7,
               "below150ms": false
             }
           ],
           "flashes": 0,
-          "damage": 15
+          "damage": 16.6
         }
       ]
     }

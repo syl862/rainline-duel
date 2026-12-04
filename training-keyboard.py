@@ -22,6 +22,11 @@ with sync_playwright() as pw:
         "pulse": (12.9, 9, 12.5, 8.3), "prism": (14.5, 10.4, 14.1, 8.8),
         "shear": (13.7, 10.8, 14.1, 8.8), "edge": (15, 11.3, 15, 9.8),
     }
+    if page.evaluate("Fight.CONFIG.features.skillV2===true"):
+        expected = {
+            "pulse": (12.9, 10.6, 13.8, 8.3), "prism": (14.5, 12.1, 15.7, 8.8),
+            "shear": (13.7, 12.7, 15.7, 8.8), "edge": (15, 13.2, 16.6, 9.8),
+        }
     for fighter in ("pulse", "prism", "shear", "edge"):
         page.locator("#lesson-fighter").select_option(fighter)
         courses = page.locator("#lesson-course option").evaluate_all("options=>options.map(o=>o.value)")

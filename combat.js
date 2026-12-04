@@ -45,9 +45,14 @@
     reverse: { minCE: 30, maxCE: 60, channel: 2, ratio: .6, stun: 2.5 },
     blackFlash: { window: .10, pulseWindow: .16, pre: .03, gap: .18, timeout: 3, chain: 5,
       regular: [1.5,.2,2.3], pulse: [1.6,.25,2.6] },
-    features: { jumpV2:true, attackV2:true, guardSystem:true, dynamicDifficulty:true, introDialogue:true, moveTitles:true, adaptiveMusic:true, directionalSkills: true, rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
+    features: { jumpV2:true, attackV2:true, skillV2:true, guardSystem:true, dynamicDifficulty:true, introDialogue:true, moveTitles:true, adaptiveMusic:true, directionalSkills: true, rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
       skills: true, domain: true, train: true, water: true, lights: true, props: true, audio: true, entrances: true, ai: true, campaign: true, touch: true },
     skill: { cost: 15, cooldown: 1.2, limit: 2, lifetime: 7, markDelay: 1.8, radius: 61, offset: 145, bind: 1, damage: 18, wound: 3, bonus: 12, comboSpeed: .06, comboCap: 5, comboTimeout: 2.5 },
+    skills: { cost:15, directionCost:20, baseCooldown:2, directionCooldown:2.5, lock:.25,
+      buffer:.15, scale:1.3, start:.18, rangedStart:.20, miss:.35, hit:.20, aimDegrees:12,
+      aimFraction:.65, verticalTolerance:.3, bodyHeight:{prism:152,pulse:109,shear:148,edge:125},
+      notice:.48, marker:[.14,.05,.24], strengthenLaunch:215, strengthenDown:.35,
+      neutral:{prism:"prismMarker",pulse:"pulseFront",shear:"showcaseSlash",edge:"enhance"} },
     domain: { intro: .6, duration: 5, pulse: 6, shear: 4, freeze: 2.5, shadowSpeed: .6, shadowInterval: 1, shadowDamage: 8, slashInterval: .4, slashDamage: 2, pull: 68 },
     env: { firstTrain: 8, trainMin: 20, trainMax: 30, warning: 1.5, pushTime: .4, push: 160, waterBoost: 1.1, waterWidth: 100, lightsMin: 25, lightsMax: 40, darkMin: 3, darkMax: 5, lightning: .1, waterXs: [295,790], propXs: [205,890], propRadius: 18 },
     ai: { reactionMin: .12, reactionMax: .20, history: 10, jumpRatio: .4, flash: .40, healDistance: 280 },
@@ -237,6 +242,7 @@
     dive: move("苍·下砸", 0.075, 0.34, 0.21, 9, 94, { cost: 18, cooldown: 0.8, dive: true, level: "overhead", down: 0.46, stun: 0.47 }),
     blueOrb: move("苍·弹", .15, .03, .27, 10, 0, { cost: 18, cooldown: .9, projectile: "blueOrb", pullShort: 46, push: 0 }),
     prismSuper: move("虚式「茈」", 0.65, 0.04, 0.33, 26, 0, { super: true, projectile: "beam" }),
+    prismMarker: move("咒力标记", ...CONFIG.skills.marker, CONFIG.skill.damage, CONFIG.skill.offset, { skillMark:true }),
 
     shear1: move("单指斜斩", .078, .085, .15, 9, 120, { push: 7 }),
     shear2: move("交叉斩", .088, .085, .17, 10, 130, { push: 7 }),
@@ -716,13 +722,20 @@
       if (s.blackFlashResult && this.now >= p.flashResultUntil) s.blackFlashResult = "";
       for (const [key, buffered] of p.buffer) {
         const pulseLink=key==="attack"&&(p.action?.id==="pulse1"||p.action?.id==="pulse2");
-        const limit = this.enabled("input") ? (pulseLink?CONFIG.input.pulseLinkBuffer:CONFIG.input.buffer) : key === "super" ? config.superBuffer :
+        const newSkill=key==="skill"&&this.enabled("skills")&&this.enabled("skillV2");
+        const limit = newSkill ? CONFIG.skills.buffer : this.enabled("input") ? (pulseLink?CONFIG.input.pulseLinkBuffer:CONFIG.input.buffer) : key === "super" ? config.superBuffer :
           key === "attack" || key === "skill" ? config.actionBuffer : config.inputBuffer;
         const awaitingPrismLink = key === "attack" && p.action?.stepDistance !== undefined &&
           (p.action.id === "prism1" || p.action.id === "prism2") && (p.action.phase !== "recovery" || p.prismLink?.until >= this.now);
         const retainingChain = key==="attack" && p.action?.moduleV2 && p.action.comboStage<3 &&
           buffered.time>=p.action.startedAt;
-        if (!awaitingPrismLink && !retainingChain && this.now - buffered.time > limit + epsilon) p.buffer.delete(key);
+        if (!awaitingPrismLink && !retainingChain && this.now - buffered.time > limit + epsilon) {
+          p.buffer.delete(key);
+          if(newSkill){
+            const id=this.skillRequest(p,buffered).id;
+            this.rejectSkill(p,id&&!this.skillReady(p,id)?"cooldown":"state");
+          }
+        }
       }
     }
     incapacitated(p) {
@@ -751,6 +764,8 @@
       for (const p of this.players) {
         if(p.jump && (!Number.isFinite(p.jump.speed)||this.now-p.jump.at>CONFIG.jump.full*3))p.jump=null;
         reset(p,"landingUntil",this.now+CONFIG.jump.diveMiss,0);
+        reset(p,"skillLock",this.now+Math.max(CONFIG.skills.lock,CONFIG.directionalSkills.lock),0);
+        if(p.skillNotice)reset(p.skillNotice,"until",this.now+CONFIG.skills.notice,0);
         if(p.action?.charge&&this.now-p.action.startedAt>CONFIG.moves.module.charge.watchdog+epsilon){
           console.warn("Recovered invalid charge",p.id);
           p.action=null;
@@ -933,7 +948,10 @@
         return;
       }
 
-      if (skill && this.enabled("skills")) {
+      if (skill && this.enabled("skills") && this.enabled("skillV2")) {
+        const canCast=free||confirmed||canSkill||combo?.stage===3;
+        if(canCast&&this.trySkillV2(p,opponent,skill,horizontalInput,h.has("up")))return;
+      } else if (skill && this.enabled("skills")) {
         if (this.enabled("directionalSkills")) {
           const onJump = skill.semantic==="UP" && (free && !air && b.has("up") || air && p.vy>0 &&
             p.jumpAt!=null && this.now-p.jumpAt<=CONFIG.moves.risingInput+epsilon);
@@ -1103,8 +1121,86 @@
     }
 
     directionalSkillReady(p,id) {
+      if(this.enabled("skillV2")&&this.enabled("skills"))return this.enabled("directionalSkills")&&this.skillReady(p,id);
       return this.enabled("skills")&&this.enabled("directionalSkills")&&p.meter>=CONFIG.directionalSkills.cost&&
         this.now>=(p.skillTimes?.[id]??0)&&this.now>=(p.skillLock??0);
+    }
+
+    skillReady(p,id) {
+      return this.now+epsilon>=Math.max(p.skillLock??0,moves[id]?.skillDirection?p.skillTimes?.[id]??0:p.abilityAt);
+    }
+
+    skillRequest(p,input) {
+      if(this.enabled("directionalSkills")){
+        const rising=input.semantic==="UP"&&(!p.y&&p.buffer.has("up")||
+          p.y&&p.vy>0&&p.jumpAt!=null&&this.now-p.jumpAt<=CONFIG.moves.risingInput+epsilon);
+        if(rising)return {id:p.id+"SkillUp",rising:true};
+        if(!p.y&&input.semantic==="DOWN")return {id:p.id+"SkillDown"};
+      }
+      return {id:p.y?null:CONFIG.skills.neutral[p.id]};
+    }
+
+    rejectSkill(p,reason) {
+      p.skillNotice={reason,until:this.now+CONFIG.skills.notice};
+      this.emit("skill-denied",p,{reason});
+    }
+
+    trySkillV2(p,opponent,input,horizontalInput,holdingUp) {
+      const {id,rising}=this.skillRequest(p,input);
+      if(!id||!this.skillReady(p,id))return false;
+      const tune=CONFIG.skills;
+      const directional=!!moves[id].skillDirection;
+      const threshold=directional?tune.directionCost:tune.cost;
+      const enhanced=p.meter>=threshold, cost=enhanced?threshold:0;
+      if(rising&&!p.y){
+        p.buffer.delete("up");
+        this.beginJump(p,horizontalInput,holdingUp);
+      }
+      p.buffer.delete("skill");
+      this.startAction(p,id,p.facing,"skill");
+      const a=p.action;
+      p.meter-=cost;
+      p.skillLock=this.now+tune.lock;
+      const cooldown=enhanced?(moves[id].variantCooldown??CONFIG.skill.cooldown):(directional?tune.directionCooldown:tune.baseCooldown);
+      if(directional)(p.skillTimes??={})[id]=this.now+cooldown;
+      else p.abilityAt=this.now+cooldown;
+      p.skillNotice=null;
+      Object.assign(a,{skillV2:true,enhanced,cost,
+        startup:Math.min(a.startup,a.projectile?tune.rangedStart:tune.start),recovery:Math.min(a.recovery,tune.miss)});
+      if(a.projectile&&!a.speed){a.speed=590;a.range=a.speed*.68;}
+      if(enhanced){
+        a.damage*=tune.scale;
+        a.range*=tune.scale;
+        if(a.status==="upgrade")a.duration*=tune.scale;
+        if(a.damage&&!a.launch&&!a.down){
+          if(a.level==="low"||a.skillDirection==="DOWN")a.down=tune.strengthenDown;
+          else if(!a.markHeight&&!a.skillMark)a.launch=tune.strengthenLaunch;
+        }
+      }
+      this.aimSkill(p,opponent,a);
+      this.emit("skill-cast",p,{move:id,category:a.category,enhanced,cost,cooldown,
+        aim:a.aimAngle??null,startup:a.startup,active:a.active,recovery:a.recovery});
+      return true;
+    }
+
+    aimSkill(p,opponent,action) {
+      if(!(action.projectile||action.skillMark||action.markHeight||p.id==="edge"&&action.skillDirection))return;
+      const rules=CONFIG.skills, gap=(opponent.x-p.x)*action.facing;
+      if(gap<=0)return;
+      const base=action.angle??0, radians=Math.PI/180, theoretical=action.projectile ? Math.tan(base*radians)*gap : 0;
+      const origin=action.projectile?p.y+(action.height??29):action.markHeight||p.y+42;
+      const error=opponent.y+42-origin-theoretical;
+      const desired=Math.atan2(opponent.y+42-origin,gap)/radians;
+      if(Math.abs(error)>rules.bodyHeight[opponent.id]*rules.verticalTolerance||Math.abs(desired-base)>rules.aimDegrees)return;
+      action.aimAngle=base+(desired-base)*rules.aimFraction;
+      if(action.projectile)action.angle=action.aimAngle;
+      if(action.skillMark||action.markHeight){
+        const centre=p.x+action.facing*action.range*(action.skillMark?1:.78);
+        if(Math.abs(centre-opponent.x)<=CONFIG.skill.radius)action.aimX=centre+(opponent.x-centre)*rules.aimFraction;
+      } else if(!action.projectile&&action.minHeight!=null) {
+        action.minHeight+=error*rules.aimFraction;
+        action.maxHeight+=error*rules.aimFraction;
+      }
     }
 
     startAction(p, id, facing = p.facing, inputKey = "attack") {
@@ -1121,13 +1217,14 @@
       if (m.dashCooldown) p.dashAt = this.now + m.dashCooldown;
       const normal = /^(prism|shear|edge|pulse)([12345]|Front|Air|Low|Branch)$/.test(id);
       const sharpened = p.status.upgrade > 0 && (normal || id.startsWith("draw"));
+      const enhancement=sharpened&&p.status.enhancedUpgrade?CONFIG.skills.scale:1;
       const speed = (normal && this.enabled("skills") && p.id === "pulse" ? 1 / (1 + (p.comboSpeed ?? 0) * CONFIG.skill.comboSpeed) : 1) * (normal && p.energy < config.lowEnergy ? 1.2 : 1) *
         (normal && p.status.armor ? 0.8 : 1) * (sharpened ? config.drawBonus.time : 1);
       const action = {
         ...m, id, inputKey, category:m.category ?? (inputKey==="skill"?"U":inputKey==="attack"&&!m.super&&!m.dash?"J":null), age: 0, startedAt: this.now,
         startup: this.enabled("guardSystem")&&m.normalThrow?CONFIG.guard.throwStartup:m.startup*speed, recovery: m.recovery * speed,
-        damage: m.damage * (sharpened ? config.drawBonus.damage : 1),
-        range: m.range + (sharpened ? config.drawBonus.range : 0),
+        damage: m.damage * (sharpened ? 1+(config.drawBonus.damage-1)*enhancement : 1),
+        range: m.range + (sharpened ? config.drawBonus.range*enhancement : 0),
         phase: "startup", facing, sharpened, fromY: p.y,
       };
       if(this.enabled("attackV2")) {
@@ -1368,10 +1465,12 @@
       const a = p.action;
       if (!a) return;
       if (a.newlyActive) {
-        if(a.markHeight){
+        if(a.markHeight||a.skillMark){
           const owned=this.zones.filter(z=>z.owner===p);
           if(owned.length>=CONFIG.skill.limit)this.zones.splice(this.zones.indexOf(owned[0]),1);
-          this.zones.push({owner:p,mark:true,x:clamp(p.x+a.facing*a.range*.78,config.minX,config.maxX),
+          const x=a.aimX??p.x+a.facing*a.range*(a.skillMark?1:.78);
+          this.zones.push({owner:p,mark:true,x:clamp(x,config.minX,config.maxX),
+            radius:CONFIG.skill.radius*(a.enhanced?CONFIG.skills.scale:1),
             y:a.markHeight,until:this.now+CONFIG.skill.markDelay,move:a});
         }
         if (a.id === "prism1" || a.id === "prism2") this.effect("gojo-trail", p, p.x, p.y+66, .12, { facing: a.facing, move: a.id });
@@ -1384,7 +1483,7 @@
         if (a.projectile) this.spawnProjectile(p, a);
         if (a.status) this.activateStatus(p, a);
       }
-      if (a.phase === "active" && a.damage && !a.markHeight && !a.projectile && !a.line && !a.touched && !a.dash) {
+      if (a.phase === "active" && a.damage && !a.markHeight && !a.skillMark && !a.projectile && !a.line && !a.touched && !a.dash) {
         if (a.newlyActive) this.effect(a.pull ? "pull" : a.dive ? "dive" : "strike", p, p.x,
           p.y + 42, a.active + .08, { x2: p.x + a.range * a.facing, y2: p.y + 42, range: a.range,
             facing: a.facing, move: a.id, fighter: p.id, upgraded: p.status.upgrade > 0 });
@@ -1442,6 +1541,7 @@
         };
       } else {
         p.status[a.status] = a.duration;
+        if(a.status==="upgrade")p.status.enhancedUpgrade=!!a.enhanced;
         if (a.status === "field") {
           p.status.fieldPulses = 0;
           p.status.fieldCenter = p.x;
@@ -1642,10 +1742,11 @@
       }
       this.zones = this.zones.filter(zone => {
         const target = this.players[1-zone.owner.index];
-        const near = Math.abs(target.x - zone.x) <= r.radius && (zone.y ? Math.abs(target.y+42-zone.y)<=r.radius : !target.y);
+        const radius=zone.radius??r.radius;
+        const near = Math.abs(target.x - zone.x) <= radius && (zone.y ? Math.abs(target.y+42-zone.y)<=radius : !target.y);
         if (!zone.mark && this.now >= zone.until) return false;
         if (!near && this.now < zone.until) return true;
-        if (zone.mark && (zone.y ? near : Math.abs(target.x-zone.x)<=r.radius&&target.y<=r.radius)) impacts.push({ source: zone.owner, target, facing: towards(zone.x,target.x) || zone.owner.facing,
+        if (zone.mark && (zone.y ? near : Math.abs(target.x-zone.x)<=radius&&target.y<=radius)) impacts.push({ source: zone.owner, target, facing: towards(zone.x,target.x) || zone.owner.facing,
           move: zone.move ?? { ...moves.prism1, id: "showcaseMark", category:"U", damage: r.damage, level: "mid" } });
         if (near && !zone.mark) {
           if (this.invulnerable(target)) return true;
@@ -1730,7 +1831,8 @@
         p.action.phase !== "recovery" && !p.clutched;
       impact.sourceMeterLocked = !!this.activeSuper(impact.source);
       impact.targetMeterLocked = !!this.activeSuper(p);
-      if (!p.hp || p.comboFall || p.comboRecovering && p.wakeProtection > epsilon || !unavoidable && (this.invulnerable(p) || p.guardEvadeUntil>this.now&&!m.projectile&&!m.line&&!m.super || m.grab && !canThrow)) {
+      const airborneGrace=p.jump&&(m.antiAir||m.skillDirection==="UP")&&this.now-p.jump.at<CONFIG.jump.antiAirGrace-epsilon;
+      if (!p.hp || airborneGrace || p.comboFall || p.comboRecovering && p.wakeProtection > epsilon || !unavoidable && (this.invulnerable(p) || p.guardEvadeUntil>this.now&&!m.projectile&&!m.line&&!m.super || m.grab && !canThrow)) {
         impact.result = "miss";
       } else if (!unavoidable && !m.grab && p.guarding &&
         (m.level === "mid" || m.level === "low" && p.crouching || m.level === "overhead" && !p.crouching)) {
@@ -1838,6 +1940,8 @@
         this.effect("hit",source,x,y,CONFIG.hitstop.flashLife,{facing});
       }
       this.confirmCombo(source,action,"hit");
+      if(m.skillV2&&source.action?.startedAt===m.startedAt&&source.action?.id===m.id)
+        source.action.recovery=Math.min(source.action.recovery,CONFIG.skills.hit);
       target.combo++;
       this.trackPressure(target);
       if (this.endLongCombo(source, target, facing)) {
@@ -1849,6 +1953,7 @@
       if (!armor) {
         target.stun = Math.max(target.stun, m.stun);
         target.blockstun = 0;
+        if(target.action?.skillV2&&target.action.phase==="startup")this.rejectSkill(target,"interrupted");
         target.action = null;
         if(m.launch||m.down||m.airDown||m.slam)target.jump=null;
         target.comboConfirm = null;

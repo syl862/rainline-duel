@@ -42,6 +42,7 @@
   let resultDelay = 0;
   let conversation = null;
   let moveTitle = null;
+  let nextSkillCue=0;
   let cpu = null;
   let campaign = null;
   let lesson = null;
@@ -232,6 +233,7 @@
 
   function buildHud() {
     function combatant(side) {
+      const skills=["U","↑U","↓U"].map((name,index)=>'<span class="skill-slot" id="skill-slot-'+side+'-'+index+'">'+name+'</span>').join("");
       return '<div class="combatant side-' + (side === 0 ? 'one' : 'two') + '">' +
         '<div id="portrait-' + side + '"></div><div class="gauges">' +
         '<div class="nameplate"><span><span class="side" id="side-' + side + '"></span> ' +
@@ -239,7 +241,8 @@
         '<div class="gauge" id="hp-' + side + '" role="meter" aria-label="生命" aria-valuemin="0"><div class="fill"></div></div>' +
         '<meter id="guard-meter-' + side + '" class="guard-meter" max="100" aria-label="防御" hidden></meter>' +
         '<small class="resource-label">体力</small><div class="gauge energy" id="energy-' + side + '" role="meter" aria-label="咒力" aria-valuemin="0" aria-valuemax="100"><div class="fill"></div></div>' +
-        '<p class="status" id="status-' + side + '"></p></div></div>';
+        '<p class="status" id="status-' + side + '"></p><div class="skill-slots" id="skill-slots-'+side+'" hidden>'+
+        skills+'<span class="skill-notice" id="skill-notice-'+side+'"></span></div></div></div>';
     }
     function superMeter(side) {
       return '<div><div id="super-label-' + side + '" class="super-label"></div>' +
@@ -318,6 +321,7 @@
       const guard=byId("guard-meter-"+side);
       guard.hidden=!match.enabled("guardSystem")||player.guardMeter===Fight.CONFIG.guard.max;
       guard.value=player.guardMeter??100;
+      updateSkillSlots(side,player);
       const energy = setGauge("energy-" + side, player.energy, 100);
       energy.classList.toggle("low", player.energy < 25);
       energy.classList.toggle("flash", !!player.status?.energyFlash);
@@ -345,6 +349,26 @@
     }
   }
 
+  function updateSkillSlots(side,p) {
+    const panel=byId("skill-slots-"+side);
+    panel.hidden=!(match.enabled("skills")&&match.enabled("skillV2"));
+    if(panel.hidden)return;
+    const cfg=Fight.CONFIG.skills, directional=match.enabled("directionalSkills");
+    for(const [i,id] of [cfg.neutral[p.id],p.id+"SkillUp",p.id+"SkillDown"].entries()){
+      const slot=byId("skill-slot-"+side+"-"+i);
+      slot.hidden=i>0&&!directional;
+      const remaining=Math.max(0,(i?p.skillTimes?.[id]??0:p.abilityAt)-match.now,(p.skillLock??0)-match.now);
+      const ready=p.meter>=(i?cfg.directionCost:cfg.cost);
+      const percent=Math.round(100*remaining/(i?cfg.directionCooldown:cfg.baseCooldown));
+      slot.dataset.enhanced=String(ready);
+      slot.dataset.cooling=String(remaining>.001);
+      slot.title=Fight.moves[id].name+" · "+(remaining>.001?remaining.toFixed(1)+" 秒":ready?"强化版":"基础版");
+      slot.style.background=remaining>.001?"conic-gradient(#27374d "+percent+"%,#0b1220 0)":"";
+    }
+    const reason=p.skillNotice?.until>match.now?p.skillNotice.reason:null;
+    setText(byId("skill-notice-"+side),({cooldown:"冷却中",state:"状态不允许",interrupted:"被打断"})[reason]??"");
+  }
+
   function resumeFight() {
     clearInput();
     overlay.hidden = true;
@@ -370,6 +394,7 @@
     setScreen("fight");
     matchInputHistory.length=0;
     trace.length=0;
+    nextSkillCue=0;
     showFighters();
     resumeFight();
     if(Fight.CONFIG.features.introDialogue && (!campaign || campaign.car===1 || campaign.car===Fight.CONFIG.campaign.cars)) startConversation();
@@ -463,6 +488,7 @@
     match=new Fight.Match([fighter,Fight.CONFIG.lessons.opponent],{showcase:true});
     match.lessonGhost=demo;
     trace.length=0;
+    nextSkillCue=0;
     lesson.setup(match);
     paused=false;
     rating=null;
@@ -867,6 +893,10 @@
 
   function playCombatSound(events) {
     if (!sound || !events.length) return;
+    if(events.some(event=>event.type==="skill-denied"&&event.player===0)&&match.now>=nextSkillCue){
+      nextSkillCue=match.now+.24;
+      playTone(210,.07,.021,"triangle");
+    }
     const charge=events.find(event=>event.type==="charge-tier");
     if(charge)playTone([0,184,246,328][charge.tier],.12,.037,"triangle");
     const cue = Fight.CONFIG.features.audio && events.find(event => ["train-warning","train-pass","reverse-start","reverse-heal","reverse-break","gamble","ce-full"].includes(event.type));
@@ -897,7 +927,7 @@
   let lastFrame;
   let finishAccumulator = 0;
 
-  const build = "attack2";
+  const build = "skill2";
   let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
   function snapshot() {
     return { build, screen, phase: match?.phase, paused, lesson:lesson?.state(), intro:conversation&&{...conversation}, moveTitle:moveTitle&&{...moveTitle}, audio:{activeVoices:audioManager.activeVoices?.size??0, domain:audioManager.domain, tense:audioManager.tense, muted:audioManager.muted, music}, timeScale: paused || screen !== "fight" ? 1 : match?.timing.timeScale ?? 1, now: match?.now, time: match?.time, wins: match?.wins.slice(),
@@ -907,6 +937,9 @@
         charge:p.action?.charge?match.now-p.action.startedAt:0, chargeTier:p.action?.charge?.tier??0,
         turnRemaining:Math.max(0,(p.turnAt??-1)+Fight.CONFIG.moves.module.turn.recent-match.now),
         cancel:p.comboConfirm&&{...p.comboConfirm},
+        skillCast:p.action?.skillV2?{enhanced:p.action.enhanced,cost:p.action.cost,range:p.action.range,
+          damage:p.action.damage,aim:p.action.aimAngle??null}:null,
+        skillNotice:p.skillNotice?.until>match.now?p.skillNotice.reason:null,skillLock:Math.max(0,(p.skillLock??0)-match.now),
         facing:p.facing,state:p.reverse?"reverse":p.stun?"stun":p.pose,stun:p.stun,guard:!!p.guarding,guardMeter:p.guardMeter,guardBreakUntil:p.guardBreakUntil,guardEvadeUntil:p.guardEvadeUntil,perfectUntil:p.perfectUntil,
         action:p.action?.id,actionAge:p.action?.age,actionPhase:p.action?.phase,lockedFacing:p.action?.facing,skillCooldown:Math.max(0,p.abilityAt-match.now)})),
       ai: cpu && { ...(debug?{d:cpu.adaptation,tuning:cpu.tuning,perfectAttempts:cpu.perfectAttempts??0}:{}), personality:cpu.personality,decision:cpu.decision,reason:cpu.rejection,next:cpu.nextDecision },

@@ -95,6 +95,12 @@ npm test
 
 `python production-keyboard.py` 覆盖开场、招式名、动态难度和防御。 `python training-keyboard.py` 逐一运行四名角色的示范，并检查键盘练习、重置和半速暂停。运行 `node training-audit.cjs TRAINING-WINDOWS.json` 可导出地面连招、招式时段和实测输入窗口。
 
+## 跳跃、三连和技能
+
+点按 W 小跳，长按 W 大跳。空中 K 一跳限一次，空中 S + J 可俯冲。三连最后一段可按住 J 蓄力，松手释放，按 I 可取消。技能槽标记可用的 U 和方向技能，亮紫色表示咒力够用，下一次施放会自动强化。
+
+`npm run test:motion` 执行跳跃、攻击、技能和完整人机的浏览器回归。 `node motion-frames.cjs MOTION-FRAMES.json` 导出帧数据和取消图。 `CONFIG.features.jumpV2`、`attackV2`、`skillV2` 分别控制三批功能。
+
 ## 动作检视
 
 在 HTTP 试玩地址加 `?anim=1`。选择角色与动作后可播放、暂停、单步、左右镜像并导出全帧 PNG。离线用 README 开头的本地 HTTP 启动命令打开检视页。使用 `python animation-audit.py` 重新导出接触表及 CSV，使用 `python animation-keyboard.py` 运行五条普攻的 Chromium 键盘回归。
