@@ -1,0 +1,63 @@
+<!doctype html><meta charset="utf-8"><title>Stance render regression</title>
+<pre id="result">RUNNING</pre>
+<script src="combat.js"></script><script src="stance-frames.js"></script>
+<script src="stance-art.js"></script><script src="fighter-art.js"></script>
+<script>
+const out=document.querySelector("#result");
+const canvas=document.createElement("canvas");
+canvas.width=450;canvas.height=370;
+const ctx=canvas.getContext("2d",{willReadFrequently:true});
+const placeholderColors=new Set([0xff00ff,0xd8adff,0xe4c2ff]);
+function count(c,legacy=false){
+  const pixels=c.getImageData(0,0,c.canvas.width,c.canvas.height).data;
+  let magenta=0,opaque=0;
+  for(let i=0;i<pixels.length;i+=4){
+    if(!pixels[i+3])continue;
+    opaque++;
+    if(pixels[i+3]>=32){
+      const rgb=(pixels[i]<<16)|(pixels[i+1]<<8)|pixels[i+2];
+      if(rgb===0xff00ff || legacy&&placeholderColors.has(rgb))magenta++;
+    }
+  }
+  return {magenta,opaque};
+}
+window.addEventListener("load",()=>{
+  try{
+    if(!FighterArt.ready())throw new Error("Fighter art unavailable");
+    let magenta=0,poseMagenta=0,poses=0,poseFrames=0,effectFrames=0;
+    for(const role of ["pulse","prism","edge","shear"]){
+      for(const suffix of ["AirJ","AirU","CrouchJ","CrouchU"]){
+        const match=new Fight.Match([role,"pulse"],{showcase:true});
+        const [fighter,rival]=match.players;
+        const move=Fight.moves[role+suffix];
+        fighter.y=suffix.startsWith("Air")?66:0;
+        match.startAction(fighter,role+suffix,1);
+        const samples=Math.ceil((move.startup+move.active+move.recovery)*60);
+        for(let i=0;i<=samples;i++){
+          ctx.clearRect(0,0,450,370);
+          ctx.save();ctx.translate(225,280);
+          const fallback=()=>FighterArt.draw(ctx,fighter,i/60,fighter.x,rival);
+          if(!StanceArt.draw(ctx,fighter,fallback))fallback();
+          ctx.restore();
+          const pixels=count(ctx);
+          if(!pixels.opaque)throw new Error("Missing pose pixels: "+role+suffix);
+          poseMagenta+=pixels.magenta;poseFrames++;
+          if(fighter.action){match.advance(fighter);match.advance(fighter);}
+        }
+        poses++;
+      }
+    }
+    for(const variant of ["rika_hand_up","rika_body_down","rika_palm"]){
+      for(let i=0;i<=24;i++){
+        ctx.clearRect(0,0,450,370);
+        StanceArt.effect(ctx,{type:"stance-rika",variant,x:225,y:0,range:45,
+          life:1-i/24,duration:1,facing:i%2?1:-1},280);
+        const pixels=count(ctx,true);
+        if(i>0 && !pixels.opaque)throw new Error("Missing effect pixels: "+variant);
+        magenta+=pixels.magenta;effectFrames++;
+      }
+    }
+    out.textContent=JSON.stringify({pass:magenta+poseMagenta===0,poses,poseFrames,effectFrames,magenta,poseMagenta});
+  }catch(error){out.textContent=JSON.stringify({pass:false,error:error.message})}
+});
+</script>

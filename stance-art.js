@@ -38,6 +38,47 @@
     return files.has(roles[p.id]+"/"+code+"_"+(a.phase==="startup"?"prep":"strike")+".png");
   }
 
+  const bone="#d2cbd1", shade="#827b92", ink="#15141c";
+  function shape(c, color, points) {
+    c.beginPath();
+    points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));
+    c.closePath(); c.fillStyle=color; c.fill();
+    c.strokeStyle=ink; c.lineWidth=.021; c.stroke();
+  }
+
+  function hand(c) {
+    shape(c,bone,[[-.10,0],[-.12,-.25],[-.08,-.51],[-.22,-.64],[-.29,-.74],
+      [-.26,-.77],[-.12,-.64],[-.18,-.92],[-.13,-.93],[-.06,-.72],
+      [-.053,-1],[-.002,-1],[.023,-.72],[.077,-.97],[.12,-.95],[.093,-.72],
+      [.194,-.9],[.235,-.88],[.174,-.65],[.104,-.51],[.085,-.29],[.12,0]]);
+    shape(c,shade,[[-.083,-.04],[-.09,-.24],[-.04,-.51],[.017,-.6],[.08,-.57],[.04,-.39],[.026,-.08]]);
+    for(const [x,y,dx] of [[-.27,-.75,-.04],[-.156,-.91,-.02],[-.026,-.98,0],[.10,-.94,.014],[.212,-.873,.04]]){
+      shape(c,ink,[[x-.022,y+.02],[x+.020,y+.012],[x+dx,y-.074]]);
+    }
+  }
+
+  function fallingRika(c,e,f) {
+    const size=Math.max(56,e.range*1.7);
+    c.translate(0,-145*(1-f)); c.scale(size,size);
+    const smoke=c.createLinearGradient(0,-.59,-.47,.04);
+    smoke.addColorStop(0,ink); smoke.addColorStop(1,"#15141c00");
+    shape(c,smoke,[[-.49,-.61],[-.13,-.51],[-.25,-.29],[-.49,-.23],[-.62,-.08],
+      [-.47,.03],[-.74,-.02],[-.82,-.17],[-.66,-.33],[-.65,-.51]]);
+    shape(c,ink,[[-.48,-.60],[-.67,-.61],[-.80,-.80],[-.99,-.83],[-.77,-.89],
+      [-.94,-1.06],[-.57,-.99],[-.28,-1.01],[-.06,-.81],[-.21,-.57]]);
+    shape(c,shade,[[-.60,-.63],[-.42,-.81],[-.16,-.76],[.04,-.54],[-.13,-.37],[-.37,-.40]]);
+    for(const [x,y,angle,scale] of [[-.42,-.58,2.49,.52],[-.05,-.57,2.72,.67]]){
+      c.save(); c.translate(x,y); c.rotate(angle); c.scale(scale,scale); hand(c); c.restore();
+    }
+    shape(c,bone,[[-.46,-.86],[-.28,-1],[-.04,-.96],[.13,-.78],[.08,-.65],
+      [-.07,-.57],[-.24,-.64],[-.36,-.71]]);
+    shape(c,ink,[[-.28,-.73],[.085,-.73],[.055,-.635],[-.08,-.575],[-.225,-.64]]);
+    for(let i=0;i<4;i++){
+      const x=-.224+i*.071;
+      shape(c,"#efe6d6",[[x,-.731],[x+.06,-.731],[x+.031,-.658]]);
+    }
+  }
+
   function effect(c,e,floor) {
     if(e.type!=="stance-rika"&&e.type!=="stance-ring")return false;
     const f=1-e.life/e.duration;
@@ -49,20 +90,16 @@
       c.lineWidth=3;
       c.beginPath();c.ellipse(0,0,e.range*(.30+.70*f),7+f*5,0,0,Math.PI*2);c.stroke();
     } else {
-      const data=files.get("okkotsu/"+e.variant+".png");
-      const y=e.variant==="rika_body_down"?-145*(1-f):e.variant==="rika_hand_up"?24-45*f:-36;
-      if(data?.image.naturalWidth){
-        const {image,meta}=data;
-        c.scale(e.facing,1);
-        c.drawImage(image,-meta.anchor[0]*meta.scale,y-meta.anchor[1]*meta.scale,image.width*meta.scale,image.height*meta.scale);
+      c.lineJoin="round";
+      c.scale(e.facing,1);
+      if(e.variant==="rika_body_down") fallingRika(c,e,f);
+      else if(e.variant==="rika_hand_up"){
+        const size=Fight.CONFIG.moves.bodyWidths.edge*1.2/1.074;
+        c.beginPath(); c.rect(-size, -size*1.25, size*2, size*1.25); c.clip();
+        c.translate(0,size*.73*Math.max(0,1-f*3)); c.scale(size,size); hand(c);
       } else {
-        c.strokeStyle="#d8adff";
-        c.setLineDash([5,4]);
-        c.strokeRect(-e.range/2,y-42,e.range,42);
-        c.fillStyle="#e4c2ff";
-        c.font="11px system-ui";
-        c.textAlign="center";
-        c.fillText("里香 · 占位",0,y-49);
+        c.translate(e.range*.23,-36); c.rotate(Math.PI/2);
+        c.scale(e.range*.46,e.range*.46); hand(c);
       }
     }
     c.restore();
