@@ -1,0 +1,45 @@
+{
+  "anchor": [
+    20,
+    84
+  ],
+  "scale": 1,
+  "canvas": [
+    240,
+    300
+  ],
+  "offset": [
+    92,
+    132
+  ],
+  "contactY": 220,
+  "headRatio": null,
+  "pngSize": [
+    93,
+    94
+  ],
+  "sourceCanvas": [
+    240,
+    300
+  ],
+  "crop": [
+    92,
+    132,
+    185,
+    226
+  ],
+  "bounds": [
+    97,
+    137,
+    180,
+    221
+  ],
+  "reference": "ground",
+  "contactRequired": true,
+  "anchorOnWorkCanvas": [
+    112,
+    216
+  ],
+  "hipOffset": 0,
+  "bakeScale": 162
+}
