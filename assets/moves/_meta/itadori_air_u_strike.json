@@ -1,0 +1,45 @@
+{
+  "anchor": [
+    22,
+    68
+  ],
+  "scale": 1,
+  "canvas": [
+    240,
+    300
+  ],
+  "offset": [
+    90,
+    84
+  ],
+  "contactY": 218,
+  "headRatio": null,
+  "pngSize": [
+    54,
+    140
+  ],
+  "sourceCanvas": [
+    240,
+    300
+  ],
+  "crop": [
+    90,
+    84,
+    144,
+    224
+  ],
+  "bounds": [
+    95,
+    89,
+    139,
+    219
+  ],
+  "reference": "pelvis",
+  "contactRequired": false,
+  "anchorOnWorkCanvas": [
+    112,
+    152
+  ],
+  "hipOffset": 52.32,
+  "bakeScale": 119.56
+}

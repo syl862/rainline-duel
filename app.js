@@ -952,7 +952,7 @@
   let lastFrame;
   let finishAccumulator = 0;
 
-  const build = "stance2";
+  const build = "stance3";
   let debug = new URLSearchParams(window.location?.search ?? "").get("debug") === "1";
   function snapshot() {
     return { build, screen, phase: match?.phase, paused, lesson:lesson?.state(), intro:conversation&&{...conversation}, moveTitle:moveTitle&&{...moveTitle}, audio:{activeVoices:audioManager.activeVoices?.size??0, domain:audioManager.domain, tense:audioManager.tense, muted:audioManager.muted, music}, timeScale: paused || screen !== "fight" ? 1 : match?.timing.timeScale ?? 1, now: match?.now, time: match?.time, wins: match?.wins.slice(),
