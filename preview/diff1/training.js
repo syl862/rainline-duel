@@ -58,8 +58,11 @@
       recipe("throw","抓取与拆投",[tap(1,"grab",[],1),tap(30,"grab"),hold(72,157,"right"),tap(161,"grab")],
         [event("throw-tech"),event("throw-hold")],
         {requires:["guardSystem"],gap:45,hint:"被抓时按 H 拆投，再走到木桩旁边用 H 抓取。"}),
-      recipe("charge","赌与反转术式",[hold(1,12,"ce"),hold(44,328,"ce")],[event("gamble"),event("reverse-heal")],
-        {requires:["gamble","reverse"],ce:40,hpFactor:.7,hint:"点按 L 先换取咒力，随后按住 L 进入读条。"}),
+      (CONFIG.features.reverseTechnique ?
+        recipe("charge","赌与反转术式",[hold(1,12,"ce"),hold(44,328,"ce")],[event("gamble"),event("reverse-heal")],
+          {requires:["gamble","reverse"],ce:40,hpFactor:.7,hint:"点按 L 先换取咒力，随后按住 L 进入读条。"}) :
+        recipe("charge","咒力使用 · 赌",[hold(1,12,"ce")],[event("gamble")],
+          {requires:["gamble"],ce:40,hpFactor:.7,hint:"L 点按：以血换咒力。"})),
       recipe("domain","领域展开",[tap(10,"super")],[event("super-release")],
         {requires:["domain"],ce:100,hint:"咒力达到 100 后按 X 或空格。"}),
       recipe("basic","入门 · 三段普攻",combo,basics(3),{hint:"看第一击命中，再按 J 衔接。"}),

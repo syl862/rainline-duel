@@ -28,7 +28,7 @@
     get reactionScale() { return (this.normalBalance?1.15:1)*(this.balance?.reaction??1); }
     allowsDomain(foe) {
       const policy=this.balance?.domain;
-      return !policy || (policy==="punish" && (foe.stun>0 || foe.blockstun>0 || foe.guarding));
+      return !policy || policy==="punish" && Boolean(foe.stun>0 || foe.blockstun>0 || foe.guarding);
     }
     get normalBalance() { return this.difficulty==="normal"; }
 
@@ -44,9 +44,9 @@
     }
 
     read(match,index=1) {
+      if(this.balance)match.players[index].cpuDamageScale=this.balance.damage;
       const intent=this.standardIntent(match,index);
       const actor=match.players[index], enemy=match.players[1-index];
-      if(this.balance)actor.cpuDamageScale=this.balance.damage;
       if(!actor.y&&intent.pressed.has("skill")&&intent.held.has("down")&&
         (actor.id==="edge"||actor.id==="shear")&&match.enabled("stanceMoves")){
         const id=actor.id+"CrouchU", m=Fight.moves[id];
@@ -199,6 +199,9 @@
 
     standardIntent(match,index=1) {
       const intent=this.choose(match,index);
+      if(match.enabled("domain") && this.balance && intent.pressed.has("super") && !this.allowsDomain(match.players[1-index])) {
+        intent.pressed.delete("super");intent.held.delete("super");
+      }
       if(!match.enabled('ai') || match.phase!=='fight') return intent;
       const me=match.players[index], foe=match.players[1-index], now=match.now;
       const gap=Math.abs(foe.x-me.x);
@@ -355,8 +358,8 @@
       if(held.has('guard')) return input;
       if(ai&&!match.incapacitated(me)&&!me.action&&!me.blockstun) {
         const safe=gap>ai.healDistance||opponent.stun>0;
-        if(this.ceUntil>now) {held.add('ce');return input;}
-        if(!me.reverseUsed&&me.hp<me.maxHP*.60&&me.meter>=Fight.CONFIG.reverse.minCE&&safe) {
+        if(match.enabled("reverse")&&this.ceUntil>now) {held.add('ce');return input;}
+        if(match.enabled("reverse")&&!me.reverseUsed&&me.hp<me.maxHP*.60&&me.meter>=Fight.CONFIG.reverse.minCE&&safe) {
           this.ceUntil=now+Fight.CONFIG.input.tapMax+.05;held.add('ce');return input;
         }
         if(me.hp>me.maxHP*.72&&me.meter<45&&safe&&now>=(me.gambleAt??0)&&now>=this.nextDecision&&this.random()<.2) {

@@ -45,7 +45,7 @@
     reverse: { minCE: 30, maxCE: 60, channel: 2, ratio: .6, stun: 2.5 },
     blackFlash: { window: .10, pulseWindow: .16, pre: .03, gap: .18, timeout: 3, chain: 5,
       regular: [1.5,.2,2.3], pulse: [1.6,.25,2.6] },
-    features: { releaseSelftest:true, jumpV2:true, attackV2:true, skillV2:true, guardSystem:true, dynamicDifficulty:true, introDialogue:true, moveTitles:true, adaptiveMusic:true, directionalSkills: true, rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
+    features: { reverseTechnique:false, releaseSelftest:true, jumpV2:true, attackV2:true, skillV2:true, guardSystem:true, dynamicDifficulty:true, introDialogue:true, moveTitles:true, adaptiveMusic:true, directionalSkills: true, rating: true, directionalAttacks: true, kanpo: true, time: true, fx: true, input: true, resources: true, blackFlash: true, gamble: true, reverse: true,
       skills: true, domain: true, train: true, water: true, lights: true, props: true, audio: true, entrances: true, ai: true, campaign: true, touch: true },
     skill: { cost: 15, cooldown: 1.2, limit: 2, lifetime: 7, markDelay: 1.8, radius: 61, offset: 145, bind: 1, damage: 18, wound: 3, bonus: 12, comboSpeed: .06, comboCap: 5, comboTimeout: 2.5 },
     skills: { cost:15, directionCost:20, baseCooldown:2, directionCooldown:2.5, lock:.25,
@@ -56,7 +56,7 @@
     domain: { intro: .6, duration: 5, pulse: 6, shear: 4, freeze: 2.5, shadowSpeed: .6, shadowInterval: 1, shadowDamage: 8, slashInterval: .4, slashDamage: 2, pull: 68 },
     env: { firstTrain: 8, trainMin: 20, trainMax: 30, warning: 1.5, pushTime: .4, push: 160, waterBoost: 1.1, waterWidth: 100, lightsMin: 25, lightsMax: 40, darkMin: 3, darkMax: 5, lightning: .1, waterXs: [295,790], propXs: [205,890], propRadius: 18 },
     ai: { reactionMin: .12, reactionMax: .20, history: 10, jumpRatio: .4, flash: .40, healDistance: 280 },
-    campaign: { cars: 5, heal: .30, boss: 1.5, attack: 1.15, gain: 1.30, flash: 1.40, hp: .15, domain: 80 },
+    campaign: { cars: 5, heal: .30, boss: 1.5, attack: 1.15, gain: 1.30, flash: 1.40, hp: .15, domain: 80, guardRecovery: 1.25 },
     input: { buffer: .10, pulseLinkBuffer: .125, coyote: .08, tapMax: .25 },
     jump: { gravity:2000, tap:.10, short:.38, full:.52, forward:1.25, back:.9, steer:.4,
       landing:.05, diveMiss:.12, dash:.18, dashWidths:1, antiAirGrace:.08,
@@ -68,8 +68,8 @@
       retreatCost:15, retreatWidths:1.2, retreatTime:.2, retreatCooldown:1, throwStartup:.18, throwTech:.25,
       aiPerfect:{easy:.10,normal:.18,hard:.45}, aiTech:{easy:.20,normal:.40,hard:.60}, aiTellMin:.10, aiTellMax:.16 },
     cpuBalance: {
-      easy: { frequency:.5, reaction:1.6, guard:.5, perfect:.05, direction:.5, flash:.10, damage:.49, domain:"never", maxAdaptation:0 },
-      normal: { frequency:.75, reaction:1.25, guard:.75, perfect:.12, direction:.75, flash:.28, damage:.70, domain:"punish", maxAdaptation:1 },
+      easy: { frequency:.4, reaction:1.9, guard:.35, perfect:.02, direction:.4, flash:.05, damage:.30, domain:"never", maxAdaptation:0 },
+      normal: { frequency:.75, reaction:1.25, guard:.75, perfect:.12, direction:.75, flash:.28, damage:.65, domain:"punish", maxAdaptation:1 },
     },
     adaptation: { normal:2, easy:1, hard:1, decisive:.6, reaction:.08, frequency:.08, guard:.06, perfect:.05, direction:.05 },
     title: { normal:.8, domain:1 },
@@ -125,6 +125,7 @@
     }
     update(p, held, pressed) {
       const m = this.match;
+      if (!m.enabled("reverse")) p.reverse = null;
       if (p.reverse) {
         if (m.now >= p.reverse.until) {
           p.hp = Math.min(p.maxHP, p.hp + p.reverse.heal);
@@ -152,7 +153,7 @@
           m.emit("reverse-start", p);
         }
       } else if (p.ceHeldAt != null) {
-        const tap = m.now - p.ceHeldAt < CONFIG.input.tapMax;
+        const tap = m.now - p.ceHeldAt < CONFIG.input.tapMax - epsilon;
         p.ceHeldAt = null;
         p.ceHoldNotice = false;
         const g = CONFIG.gamble;
@@ -467,7 +468,7 @@
     set cutIn(value) { this.timing.cutIn = value; }
     get effects() { return this.fx.effects; }
     set effects(value) { this.fx.effects = value; }
-    enabled(feature) { return this.showcase && CONFIG.features[feature]; }
+    enabled(feature) { return this.showcase && CONFIG.features[feature] && (feature !== "reverse" || CONFIG.features.reverseTechnique); }
 
     startRound() {
       this.timing = new TimeManager();
@@ -754,7 +755,7 @@
           p.guardBreakUntil=0;p.guardMeter=g.recover;p.guardProtectedUntil=this.now+g.protection;
         }
         else if(!p.guardBreakUntil&&!p.previous.has("guard")&&this.now-(p.lastGuardPressure??-Infinity)>=g.regenDelay){
-          p.guardMeter=Math.min(g.max,p.guardMeter+dt*g.regen);
+          p.guardMeter=Math.min(g.max,p.guardMeter+dt*g.regen*(p.guardRecoveryBonus??1));
         }
       }
       for (const key of ["stun", "blockstun", "rise", "wakeProtection"]) p[key] = Math.max(0, p[key] - dt);

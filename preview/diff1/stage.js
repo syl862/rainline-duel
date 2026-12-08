@@ -398,7 +398,7 @@
         const fistX=p.x+(p.action?.facing||p.facing)*30;
         c.beginPath(); c.ellipse(fistX,y-48,19-11*progress,18-10*progress,0,0,Math.PI*2); c.stroke();
       }
-      if(match&&p.ceHeldAt!=null&&!p.reverse){
+      if(match?.enabled("reverse")&&p.ceHeldAt!=null&&!p.reverse){
         const progress=limit((match.now-p.ceHeldAt)/cfg.input.tapMax,0,1);
         c.strokeStyle=progress===1&&p.meter<cfg.reverse.minCE?'#ff9a90':'#aee5ff';
         c.lineWidth=2;c.beginPath();

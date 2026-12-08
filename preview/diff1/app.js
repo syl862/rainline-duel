@@ -146,7 +146,7 @@
       guide.append(line);
     }
     const tips = document.createElement("p");
-    tips.textContent = ["cpu","local"].includes(mode) && Fight.CONFIG.features.skills ? "U 使用角色技能 · L 点按赌、长按反转术式 · 空格 / X 展开领域 · H 抓取" : "后＋技能 对空　空中下＋普攻 砸地　下＋技能 五条苍／乙骨紫球／宿傩横斩　宿傩前＋技能 捌　里香追敌，乙骨出招时自动协同，大招键＋技能键指挥里香压制";
+    tips.textContent = ["cpu","local"].includes(mode) && Fight.CONFIG.features.skills ? "U 使用角色技能 · L 点按：以血换咒力 · 空格 / X 展开领域 · H 抓取" : "后＋技能 对空　空中下＋普攻 砸地　下＋技能 五条苍／乙骨紫球／宿傩横斩　宿傩前＋技能 捌　里香追敌，乙骨出招时自动协同，大招键＋技能键指挥里香压制";
     guide.append(tips);
     if (Fight.CONFIG.features.directionalAttacks) {
       const line=document.createElement("p");
@@ -158,7 +158,7 @@
       readTip.textContent = "看破：2.4 秒内连续三次挡住同一招普攻，对手会露出破绽。进攻时可换招、停手或贴身抓取。";
       guide.append(readTip);
       const ceTip = document.createElement("p");
-      ceTip.textContent = "咒力键 1P L · 2P 小键盘 6 / O。点按以血换咒力，长按施展反转术式。";
+      ceTip.textContent = "咒力键 1P L · 2P 小键盘 6 / O。点按：以血换咒力。";
       guide.append(ceTip);
     }
   }
@@ -282,11 +282,11 @@
     if (player.ceNotice?.until > match.now) pieces.push(player.ceNotice.text);
     if (player.flashChain) pieces.push("黑闪 ×" + player.flashChain);
     if (player.wounds) pieces.push("裂伤 " + player.wounds);
-    if (player.ceHeldAt != null && !player.reverse) {
+    if (match.enabled("reverse") && player.ceHeldAt != null && !player.reverse) {
       const progress=Math.min(1,(match.now-player.ceHeldAt)/Fight.CONFIG.input.tapMax);
       pieces.push("反转准备 "+Math.round(progress*100)+"%");
     }
-    if (player.reverse) pieces.push("反转术式 " + Math.max(0, player.reverse.until - match.now).toFixed(1) + " 秒");
+    if (match.enabled("reverse") && player.reverse) pieces.push("反转术式 " + Math.max(0, player.reverse.until - match.now).toFixed(1) + " 秒");
     if (Fight.CONFIG.features.kanpo && player.guardRead?.until >= match.now) pieces.push("看破 " + player.guardRead.count + "/" + Fight.CONFIG.guardRead.repetitions + " · " + Fight.moves[player.guardRead.move].name);
     if (Fight.CONFIG.features.kanpo && player.readSuccessUntil > match.now) pieces.push("看破成功");
     if (status.exhausted) pieces.push("咒力耗尽");
@@ -562,6 +562,7 @@
     p.gainBonus = c.gain ** upgrades.filter(id=>id==="gain").length;
     p.flashBonus = c.flash ** upgrades.filter(id=>id==="flash").length;
     p.reverseLimit = 1 + upgrades.filter(id=>id==="reverse").length;
+    p.guardRecoveryBonus = c.guardRecovery ** upgrades.filter(id=>id==="guardRecovery").length;
     if (upgrades.includes("domain")) p.domainCost = c.domain;
     if (campaign.car === c.cars) boss.hp = boss.maxHP *= c.boss;
   }
@@ -634,7 +635,7 @@
         showOverlay("末班车 Lite", match.winner === 0 ? "通关" : "挑战结束", "第 " + campaign.car + " 节车厢 · 已通过 "+(match.winner===0?campaign.car:campaign.car-1)+" 节", [["返回首页", goHome]]);
         if(rating)showRating(rating,false);
       } else {
-        const pool = [["attack","攻击 +15%"],["gain","咒力获取 +30%"],["flash","黑闪窗口 +40%"],["hp","最大生命 +15%"],["reverse","额外一次反转术式"],["domain","领域门槛 80"]].filter(([id])=>id!=="domain"||!campaign.upgrades.includes(id));
+        const pool = [["attack","攻击 +15%"],["gain","咒力获取 +30%"],["flash","黑闪窗口 +40%"],["hp","最大生命 +15%"],["guardRecovery","防御条回复速度 +25%"],["domain","领域门槛 80"]].filter(([id])=>id!=="domain"||!campaign.upgrades.includes(id));
         for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
         showOverlay("车厢通过","选择强化","恢复 30% 最大生命",pool.slice(0,3).map(([id,label])=>[label,()=>{
           const p=match.players[0];
@@ -677,6 +678,7 @@
       .map(([dir,suffix])=>[(stance&&dir!=="FORWARD"?"Q + ":"")+{FORWARD:"→J",DOWN:"↓J",UP:"↑J"}[dir],Fight.moves[id+suffix].name]));
     if(match.enabled("directionalSkills")&&match.enabled("skills"))
       for(const [dir,suffix] of Object.entries(Fight.skillVariants))list.push([(stance?"Q + ":"")+(dir==="UP"?"↑U":"↓U"),Fight.moves[id+suffix].name]);
+    list.push(["L","点按：以血换咒力"]);
     showOverlay("对局暂停","招式表",list.map(([key,label])=>key+" · "+label).join("　"),[["继续对战",()=>togglePause()],["返回首页",goHome]]);
   }
 
@@ -1185,7 +1187,7 @@
   });
   if(Fight.CONFIG.features.releaseSelftest && new URLSearchParams(window.location?.search ?? "").get("selftest")==="1"){
     const script=document.createElement("script");
-    script.src="selftest.js?v="+build;
+    script.src="selftest.js?v="+build+"&rev=20261208";
     document.head.append(script);
   }
   requestAnimationFrame(frame);
