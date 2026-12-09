@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100c10">
+  <title>咒术回战</title>
+  <link rel="stylesheet" href="style.css?v=diff1&rev=20261208">
+  <script src="combat.js?v=diff1&rev=20261208" defer></script>
+  <script src="stance-frames.js?v=diff1&rev=20261208" defer></script>
+  <script src="stance-art.js?v=diff1&rev=20261208" defer></script>
+  <script src="fighter-art.js?v=diff1&rev=20261208" defer></script>
+  <script src="skill-art.js?v=diff1&rev=20261208" defer></script>
+  <script src="stage.js?v=diff1&rev=20261208" defer></script>
+  <script src="cpu.js?v=diff1&rev=20261208" defer></script>
+  <script src="training.js?v=diff1&rev=20261208" defer></script>
+  <script src="app.js?v=diff1&rev=20261208" defer></script>
+  <script src="animation-inspector.js?v=diff1&rev=20261208" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="masthead">
+      <button id="home-button" class="brand" type="button"><span class="brand-mark" aria-hidden="true">◈</span> 咒术回战</button>
+      <div class="audio-controls" aria-label="音频设置">
+        <button id="quality-toggle" class="chip" type="button">画质：自动</button>
+        <button id="music-toggle" class="chip" type="button" aria-pressed="false">音乐 · 关</button>
+        <button id="sound-toggle" class="chip" type="button" aria-pressed="true">音效 · 开</button>
+      </div>
+    </header>
+
+    <section id="arena" class="arena" aria-label="战斗舞台" tabindex="-1">
+      <canvas id="stage" width="1100" height="530" role="img" aria-label="雨夜高架站台和交战角色">雨夜高架站台和交战角色</canvas>
+      <div id="title-screen" class="title-screen">
+        <div>
+          <p class="kicker">JUJUTSU KAISEN</p>
+          <h1>咒术<span>回战</span></h1>
+          <p class="title-copy">四位斗士在雨夜交手。先赢两回合即可拿下整场对决。</p>
+          <div class="actions">
+            <button id="cpu-mode" class="primary" type="button">挑战电脑</button>
+            <button id="local-mode" class="secondary" type="button" title="建议使用小键盘，也支持 2P 备用键">同键盘双人</button>
+            <button id="train-mode" class="secondary" type="button">末班车 Lite</button>
+            <button id="lesson-mode" class="secondary" type="button">教学</button>
+          </div>
+        </div>
+      </div>
+
+      <section id="select-screen" class="select-screen" aria-labelledby="select-title" hidden>
+        <div class="select-top">
+          <div><p id="mode-label" class="kicker"></p><h2 id="select-title">选择斗士</h2></div>
+          <fieldset id="difficulty-controls" class="difficulty">
+            <legend>电脑难度</legend>
+            <label><input type="radio" name="difficulty" value="easy"> 简单</label>
+            <label><input type="radio" name="difficulty" value="normal" checked> 普通</label>
+              <label><input type="radio" name="difficulty" value="hard">困难</label>
+          </fieldset>
+          <p id="rating-best" hidden></p>
+        </div>
+        <fieldset id="player-roster" class="roster"><legend>玩家 1</legend><div id="player-one-roster" class="cards"></div></fieldset>
+        <fieldset id="opponent-roster" class="roster"><legend id="opponent-label">对手</legend><div id="player-two-roster" class="cards"></div></fieldset>
+        <p id="train-tip" hidden>连续挑战五节车厢。每赢一场，恢复生命并选一项强化。最后一节是首领战。</p>
+        <div class="actions select-actions">
+          <button id="start-match" class="primary" type="button">进入战斗</button>
+          <button id="selection-back" class="secondary" type="button">返回</button>
+        </div>
+      </section>
+
+      <section id="lesson-screen" class="lesson-screen" aria-labelledby="lesson-title" hidden>
+        <h2 id="lesson-title">招式教学</h2>
+        <div class="lesson-selectors">
+          <label>角色 <select id="lesson-fighter"></select></label>
+          <label>课程 <select id="lesson-course"></select></label>
+        </div>
+        <div class="lesson-options">
+          <label><input id="lesson-slow" type="checkbox"> 0.5× 示范</label>
+          <label><input id="input-history-option" type="checkbox"> 对战中也显示输入</label>
+        </div>
+        <p id="lesson-menu-status"></p>
+        <div class="actions">
+          <button id="lesson-demo" class="primary" type="button">观看示范</button>
+          <button id="lesson-practice" class="secondary" type="button">开始练习</button>
+          <button id="lesson-back" class="secondary" type="button">返回标题</button>
+        </div>
+      </section>
+      <output id="input-history" class="input-history" aria-label="最近的输入" hidden></output>
+      <pre id="debug-panel" hidden style="position:absolute;z-index:8;top:4rem;left:.5rem;max-height:70%;overflow:auto;background:#07101eea;color:#bff;padding:.5rem;pointer-events:none;font-size:11px"></pre>
+      <div id="intro-dialogue" class="intro-dialogue" hidden>
+        <article><div id="intro-portrait-0"></div><b id="intro-name-0"></b><p id="intro-line-0"></p></article>
+        <article><div id="intro-portrait-1"></div><b id="intro-name-1"></b><p id="intro-line-1"></p></article>
+        <small>任意键跳过 · Esc 暂停</small>
+      </div>
+      <strong id="move-title" class="move-title" hidden></strong>
+      <div id="round-prompt" class="round-prompt" hidden></div>
+      <div id="quick-keys" class="quick-keys" hidden></div>
+      <section id="hud" class="hud" aria-label="战况" hidden></section>
+      <div id="touch-controls" class="touch-controls" hidden></div>
+      <button id="pause-match" class="pause-button chip" type="button" hidden>暂停 Esc</button>
+      <section id="overlay" class="overlay" aria-labelledby="overlay-title" hidden>
+        <div class="dialog">
+          <p class="kicker" id="overlay-kicker"></p>
+          <h2 id="overlay-title"></h2>
+          <p id="overlay-copy"></p>
+          <section id="rating-summary" aria-label="战后统计"></section>
+          <div id="overlay-actions" class="actions"></div>
+        </div>
+      </section>
+    </section>
+
+      <section id="lesson-hud" class="lesson-hud" aria-label="教学进度" hidden>
+        <div class="lesson-readout"><strong id="lesson-name"></strong><span id="lesson-progress"></span></div>
+        <div id="lesson-caps" class="lesson-caps"></div>
+        <div class="lesson-readout"><span id="lesson-message"></span><progress id="lesson-flash" max="1" aria-label="黑闪窗口" hidden></progress><span id="lesson-damage"></span></div>
+        <div class="lesson-options">
+          <label id="dummy-control">木桩 <select id="lesson-dummy"><option value="still">站桩</option><option value="attack">会出招</option><option value="guard">会防御</option></select></label>
+          <button id="lesson-replay" class="chip" type="button">重播</button>
+          <button id="lesson-reset" class="chip" type="button">重置 R</button>
+        </div>
+      </section>
+
+    <details class="keyboard" aria-labelledby="keys-title">
+      <summary id="keys-title">完整键位 · Esc 暂停</summary>
+      <div id="key-guide" class="key-guide"></div>
+    </details>
+    <p id="announcement" class="sr-only" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
